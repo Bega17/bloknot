@@ -308,14 +308,16 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.4', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.5', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let SEQ = 0;
 const uid = () => Date.now().toString(36) + (SEQ++).toString(36) + Math.random().toString(36).slice(2, 6);
 const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е');
-const words = s => norm(s).split(/[^a-zа-я0-9*]+/).filter(Boolean);
+/* для поиска «дз» = «з»: грузинские названия находятся при любом написании */
+const escN = v => esc(v).replace(/(\d) (мл|л|г|кг|шт)(?![а-яё])/gi, '$1&nbsp;$2');   // «1 л», «200 мл» не рвутся на две строки
+const words = s => norm(s).replace(/дз/g, 'з').split(/[^a-zа-я0-9*]+/).filter(Boolean);
 const money = n => n == null ? '—' : Math.round(n).toLocaleString('ru-RU') + ' ₽';
 const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 const p2 = n => String(n).padStart(2, '0');
@@ -1094,7 +1096,7 @@ function lineHTML(l, flash) {
   ].filter(Boolean).join(' · ');
   return '<div class="ln' + (l.drink ? ' drink' : '') + (l.st === 'served' ? ' served' : '') + (col ? ' col' : '') + (flash ? ' flash' : '') + '" data-id="' + l.id + '"' + (col ? ' style="--lc:' + col + '"' : '') + '>' +
     '<button type="button" class="st st-' + l.st + '" data-st="' + l.id + '" aria-label="' + stLabel + '">' + (l.st === 'sent' ? ICON.check : l.st === 'served' ? ICON.check2 : '') + '</button>' +
-    '<div class="ln-main"><div class="ln-name"' + (col ? ' style="color:' + col + '"' : '') + '><span class="q">' + l.qty + '×</span> ' + esc(l.name) + '</div><div class="ln-sub">' + sub + '</div></div>' +
+    '<div class="ln-main"><div class="ln-name"' + (col ? ' style="color:' + col + '"' : '') + '><span class="q">' + l.qty + '×</span> ' + escN(l.name) + '</div><div class="ln-sub">' + sub + '</div></div>' +
     '<div class="ln-sum">' + (l.price != null ? money(l.price * l.qty) : '') + '</div>' +
     '<button type="button" class="ln-plus" data-plus="' + l.id + '" aria-label="Ещё одну">' + ICON.plus + '</button></div>';
 }
@@ -1191,7 +1193,7 @@ function renderResults() {
   let html = '';
   if (!S.menu.items.length) html += '<div class="res-note">Меню пустое — его можно загрузить во вкладке «Меню».</div>';
   else if (!RES.length) html += '<div class="res-note">В меню нет «' + esc(text) + '».</div>';
-  html += RES.map((e, i) => '<div class="res' + (e.drink ? ' drink' : '') + (e.it.stop ? ' stopped' : '') + '" data-i="' + i + '"><div class="nm"><b>' + esc(e.it.name) + '</b><span>' +
+  html += RES.map((e, i) => '<div class="res' + (e.drink ? ' drink' : '') + (e.it.stop ? ' stopped' : '') + '" data-i="' + i + '"><div class="nm"><b>' + escN(e.it.name) + '</b><span>' +
     (e.it.stop ? '<em class="stp">СТОП</em> ' : '') + (e.it.price != null ? money(e.it.price) : 'без цены') + (e.sname ? ' · ' + esc(e.sname) : '') + '</span></div>' +
     '<button type="button" class="qb" data-q="1" aria-label="Добавить 1">1</button><button type="button" class="qb" data-q="2" aria-label="Добавить 2">2</button><button type="button" class="qb" data-q="3" aria-label="Добавить 3">3</button></div>').join('');
   html += '<button type="button" class="res-own" id="o-own">' + ICON.plus + '<span>Своя позиция: «' + esc(text) + '»</span></button>';
@@ -1403,7 +1405,7 @@ function qRow(x, gone) {
     (gone ? '' : '<span class="q-chk">' + (sel ? ICON.check : '') + '</span>') +
     '<span class="q-txt"><span class="q-top"><span class="q-tab">Стол ' + esc(t.name) + '</span>' + (who ? '<span class="q-g">' + who + '</span>' : '') +
     '<span class="q-time' + (al ? ' al' : '') + '" data-sent="' + (gone ? 0 : (l.sentAt || 0)) + '">' + (gone ? 'отдал ' + hm(l.servedAt) : '⏱ ' + tm.txt) + '</span></span>' +
-    '<span class="q-name"><span class="q">' + l.qty + '×</span> ' + esc(l.name) + '</span>' +
+    '<span class="q-name"><span class="q">' + l.qty + '×</span> ' + escN(l.name) + '</span>' +
     (l.cm ? '<span class="q-cm">' + esc(l.cm) + '</span>' : '') + '</span></div>' +
     '<button type="button" class="q-done" data-' + (gone ? 'undo' : 'done') + '="' + l.id + '">' + (gone ? 'Не отдал' : ICON.check + 'Отдал') + '</button></div>';
 }
@@ -1521,7 +1523,7 @@ function checkSheet(h) {
     const gl = h.lines.filter(l => (l.g || 0) === g);
     if (!gl.length) continue;
     if (h.guests) lines += '<div class="chk-g">' + (g ? 'Гость ' + g : 'Общее') + '<span>' + money(total(gl)) + '</span></div>';
-    lines += gl.map(l => '<div class="chk-l"><div class="nm">' + l.qty + '× ' + esc(l.name) + (l.cm ? '<i>' + esc(l.cm) + '</i>' : '') + '</div><div class="sm">' + (l.price != null ? money(l.price * l.qty) : '—') + '</div></div>').join('');
+    lines += gl.map(l => '<div class="chk-l"><div class="nm">' + l.qty + '× ' + escN(l.name) + (l.cm ? '<i>' + esc(l.cm) + '</i>' : '') + '</div><div class="sm">' + (l.price != null ? money(l.price * l.qty) : '—') + '</div></div>').join('');
   }
   const tt = S.tables.find(x => x.id === h.tableId) || S.tables.find(x => x.name === h.table);
   const busy = tt && busyT(tt);
@@ -1580,7 +1582,7 @@ function renderStopRes() {
   const t = SQ.trim();
   if (!t) { box.innerHTML = ''; return; }
   const r = search(t).slice(0, 25);
-  box.innerHTML = r.length ? r.map(e => '<div class="sres"><span>' + esc(e.it.name) + '</span><button type="button" class="addstop' + (e.it.stop ? ' on' : '') + '" data-stop="' + e.it.id + '">' + (e.it.stop ? 'В стопе ✓' : 'В стоп') + '</button></div>').join('') : '<p class="hint">В меню нет «' + esc(t) + '».</p>';
+  box.innerHTML = r.length ? r.map(e => '<div class="sres"><span>' + escN(e.it.name) + '</span><button type="button" class="addstop' + (e.it.stop ? ' on' : '') + '" data-stop="' + e.it.id + '">' + (e.it.stop ? 'В стопе ✓' : 'В стоп') + '</button></div>').join('') : '<p class="hint">В меню нет «' + esc(t) + '».</p>';
 }
 
 /* ================= Экран «Меню» ================= */
@@ -1626,7 +1628,7 @@ function renderMenuList() {
   }).join('');
 }
 function itemRow(it, drink) {
-  return '<button type="button" class="m-item' + (drink ? ' drink' : '') + '" data-it="' + it.id + '"><span class="nm">' + esc(it.name) + (it.stop ? '<span class="tag">СТОП</span>' : '') + '</span><span class="pr">' + (it.price != null ? money(it.price) : '—') + '</span></button>';
+  return '<button type="button" class="m-item' + (drink ? ' drink' : '') + '" data-it="' + it.id + '"><span class="nm">' + escN(it.name) + (it.stop ? '<span class="tag">СТОП</span>' : '') + '</span><span class="pr">' + (it.price != null ? money(it.price) : '—') + '</span></button>';
 }
 function onMenuClick(ev) {
   const o = ev.target.closest('[data-open]');
