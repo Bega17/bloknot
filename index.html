@@ -284,6 +284,18 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .tgrid button.busy{border-color:var(--accent);color:var(--accent)}
 .tgrid button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .err{color:var(--danger);font-size:14px;margin:4px 2px;min-height:18px}
+.mv-l{display:flex;align-items:center;gap:10px;min-height:54px;padding:6px 8px 6px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);margin:6px 0;cursor:pointer;user-select:none;-webkit-user-select:none}
+.mv-l.drink{background:var(--drink);border-color:var(--drink-line)}
+.mv-l.sel{outline:3px solid var(--ok);outline-offset:-3px}
+.mv-l.sel .q-chk{background:var(--ok);border-color:var(--ok)}
+.mv-n{flex:1;min-width:0;font-weight:620;font-size:15.5px;line-height:1.25;overflow-wrap:anywhere}
+.mv-n b{color:var(--accent);font-weight:800}
+.mv-n small{display:block;color:var(--muted);font-size:13px;font-weight:600;margin-top:1px}
+.mv-k{display:flex;align-items:center;gap:2px;flex:none}
+.mv-k button{width:44px;height:44px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-size:22px;font-weight:700;display:grid;place-items:center}
+.mv-k button:disabled{opacity:.35}
+.mv-k output{min-width:24px;text-align:center;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
+.mv-all{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:6px 0 2px;font-size:15px;line-height:1.35}
 #toast{position:fixed;left:10px;right:10px;top:calc(8px + var(--safe-t));z-index:70;background:#2B231D;color:#fff;border-radius:16px;
   padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 26px rgba(0,0,0,.28);min-height:54px;animation:drop .18s ease-out}
 #toast .t{flex:1;font-size:15px}
@@ -308,7 +320,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.5', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.6', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -368,6 +380,7 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
   split: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="7" height="12" rx="2"/><rect x="14" y="6" width="7" height="12" rx="2"/></svg>',
   merge: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M12 9v6"/></svg>',
+  move: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/></svg>',
   trash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   file: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
   paste: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></svg>'
@@ -911,7 +924,7 @@ function renderTables() {
     '<div class="grid" id="t-grid">' + S.tables.map(t => { const v = tileView(t); return '<div class="' + v.cls + '" data-t="' + t.id + '" role="button" tabindex="0">' + v.html + '</div>'; }).join('') +
     '<button type="button" class="tile add" id="t-add">' + ICON.plus + '<span>Стол</span></button></div>' +
     (!S.menu.items.length ? '<div class="card" style="margin-top:16px"><h2>Меню пока пустое</h2><p>Открой вкладку «Меню» и загрузи список блюд с ценами — тогда в заказе заработает поиск.</p><button type="button" class="btn pri" id="t-tomenu">Открыть меню</button></div>' : '') +
-    '<p class="hint">Кружок с числом — сколько позиций ещё не вбито. Красный стол — ждут дольше ' + S.settings.wait + ' минут.<br>Долгое нажатие на стол — переименовать, разделить, объединить.<br>Свайп влево — очередь подачи.</p>' +
+    '<p class="hint">Кружок с числом — сколько позиций ещё не вбито. Красный стол — ждут дольше ' + S.settings.wait + ' минут.<br>Долгое нажатие на стол — пересадить, переименовать, разделить, объединить.<br>Свайп влево — очередь подачи.</p>' +
     '</div>' + navBar('tables') + '</div>';
   $$('#t-grid .tile[data-t]').forEach(el => {
     const id = el.dataset.t;
@@ -982,6 +995,7 @@ function tableSheet(id) {
   const others = S.tables.filter(x => x.id !== id);
   openSheet('<div class="sh-t">Стол ' + esc(t.name) + '</div>' +
     '<div class="sh-s">' + (busyT(t) ? 'Открыт с ' + hm(t.order.opened) + (t.order.lines.length ? ' · ' + money(total(t.order.lines)) : '') : 'Свободен') + '</div>' +
+    (busyT(t) && others.length ? '<button type="button" class="lbtn" data-a="move"><span class="ic">' + ICON.move + '</span>Пересадить на другой стол</button>' : '') +
     '<button type="button" class="lbtn" data-a="ren"><span class="ic">' + ICON.edit + '</span>Переименовать</button>' +
     '<button type="button" class="lbtn" data-a="split"><span class="ic">' + ICON.split + '</span>Разделить: ' + esc(sp.self) + ' и ' + esc(sp.add) + '</button>' +
     (others.length ? '<button type="button" class="lbtn" data-a="merge"><span class="ic">' + ICON.merge + '</span>Объединить с другим столом</button>' : '') +
@@ -1002,6 +1016,8 @@ function tableSheet(id) {
           closeSheet().then(() => { render(); undoTables(snap, 'Разделил: ' + sp.self + ' и ' + sp.add); });
         } else if (a === 'merge') {
           mergeSheet(t);
+        } else if (a === 'move') {
+          moveSheet(t);
         } else if (a === 'del') {
           if (busyT(t)) { toast('На столе открыт заказ — сначала закрой счёт'); return; }
           const snap = tablesSnapshot();
@@ -1045,6 +1061,106 @@ function mergeSheet(t) {
     });
 }
 
+/* ---------- пересадка: весь заказ или часть позиций на другой стол ---------- */
+function moveAll(src, dst) {
+  const o = src.order; if (!o) return;
+  if (!dst.order) dst.order = o;
+  else {
+    const d = dst.order, shift = d.guests || 0;
+    o.lines.forEach(l => { if (l.g) l.g += shift; });
+    d.lines.push(...o.lines);
+    d.guests = shift + (o.guests || 0);
+    d.opened = Math.min(d.opened, o.opened);
+  }
+  src.order = null;
+}
+function movePart(src, dst, pick) {
+  const o = src.order, now = Date.now();
+  const fresh = !dst.order;
+  const d = dst.order || (dst.order = { opened: now, lines: [], guests: 0, cg: 0 });
+  const moved = [];
+  o.lines.slice().forEach(l => {
+    const k = pick.get(l.id); if (!k) return;
+    if (k >= l.qty) { o.lines.splice(o.lines.indexOf(l), 1); moved.push(l); }
+    else { l.qty -= k; moved.push(Object.assign({}, l, { id: uid(), qty: k })); }
+  });
+  // гости, которые пересели, получают следующие номера за новым столом
+  const gs = [...new Set(moved.map(l => l.g || 0).filter(Boolean))].sort((a, b) => a - b);
+  const base = d.guests || 0, map = new Map(gs.map((g, i) => [g, base + i + 1]));
+  moved.forEach(l => { l.g = l.g ? map.get(l.g) : 0; });
+  d.guests = base + gs.length;
+  if (fresh && moved.length) d.opened = Math.min(...moved.map(l => l.at || now));
+  d.lines.push(...moved);
+  dropIfEmpty(src);
+  return moved.length;
+}
+function moveSheet(src, opts) {
+  opts = opts || {};
+  const o = src.order; if (!o) return;
+  const fromOrder = route() === '#order/' + src.id;
+  let part = !!opts.part;
+  const pick = new Map();
+  if (opts.pre) { const l0 = o.lines.find(x => x.id === opts.pre); if (l0) pick.set(l0.id, l0.qty); }
+  const others = S.tables.filter(x => x.id !== src.id);
+  const lines = () => o.guests ? o.lines.map((l, i) => [l, i]).sort((a, b) => ((a[0].g || 0) === 0) - ((b[0].g || 0) === 0) || (a[0].g || 0) - (b[0].g || 0) || a[1] - b[1]).map(x => x[0]) : o.lines;
+  const rowHTML = l => {
+    const k = pick.get(l.id), on = k != null;
+    return '<div class="mv-l' + (on ? ' sel' : '') + (l.drink ? ' drink' : '') + '" data-id="' + l.id + '" role="button" tabindex="0">' +
+      '<span class="q-chk">' + (on ? ICON.check : '') + '</span>' +
+      '<span class="mv-n"><b>' + l.qty + '×</b> ' + escN(l.name) + (o.guests ? '<small>' + (l.g ? 'гость ' + l.g : 'общее') + '</small>' : '') + '</span>' +
+      (on && l.qty > 1 ? '<span class="mv-k"><button type="button" data-k="-1" aria-label="Меньше"' + (k <= 1 ? ' disabled' : '') + '>−</button><output>' + k + '</output><button type="button" data-k="1" aria-label="Больше"' + (k >= l.qty ? ' disabled' : '') + '>+</button></span>' : '') +
+      '</div>';
+  };
+  const g = o.guests ? ' и ' + o.guests + ' ' + plural(o.guests, 'гость', 'гостя', 'гостей') : '';
+  openSheet('<div class="sh-t">Пересадить со стола ' + esc(src.name) + '</div>' +
+    '<div class="seg" id="mv-seg"><button type="button" data-m="all">Всё</button><button type="button" data-m="part">Часть позиций</button></div>' +
+    '<div class="mv-all" id="mv-all">Все ' + pos(o.lines.length) + g + ' перейдут на выбранный стол, этот стол освободится.</div>' +
+    '<div id="mv-list" hidden></div>' +
+    '<div class="sh-lab">Куда</div>' +
+    '<div class="tgrid" id="mv-to">' + others.map(x => '<button type="button" data-id="' + x.id + '" class="' + (busyT(x) ? 'busy' : '') + '">' + esc(x.name) + '</button>').join('') + '</div>' +
+    '<div class="sh-s">Красные — заняты: позиции добавятся к их заказу.</div>' +
+    '<div class="err" id="mv-err"></div>', sh => {
+      const list = $('#mv-list', sh), err = $('#mv-err', sh);
+      const paint = () => {
+        $$('#mv-seg button', sh).forEach(b => b.classList.toggle('on', (b.dataset.m === 'part') === part));
+        $('#mv-all', sh).hidden = part;
+        list.hidden = !part;
+        if (part) list.innerHTML = lines().map(rowHTML).join('');
+        err.textContent = '';
+      };
+      paint();
+      $('#mv-seg', sh).onclick = ev => { const b = ev.target.closest('[data-m]'); if (!b) return; part = b.dataset.m === 'part'; paint(); };
+      list.onclick = ev => {
+        const row = ev.target.closest('.mv-l'); if (!row) return;
+        const l = o.lines.find(x => x.id === row.dataset.id); if (!l) return;
+        const kb = ev.target.closest('[data-k]');
+        if (kb) { const k = Math.min(l.qty, Math.max(1, (pick.get(l.id) || l.qty) + +kb.dataset.k)); pick.set(l.id, k); }
+        else if (pick.has(l.id)) pick.delete(l.id); else pick.set(l.id, l.qty);
+        row.outerHTML = rowHTML(l); err.textContent = ''; vib(8);
+      };
+      $('#mv-to', sh).onclick = ev => {
+        const b = ev.target.closest('[data-id]'); if (!b) return;
+        const dst = S.tables.find(x => x.id === b.dataset.id); if (!dst || !src.order) return;
+        if (part && !pick.size) { err.textContent = 'Отметь, что переносим'; return; }
+        const snap = tablesSnapshot();
+        const full = !part || o.lines.every(l => pick.get(l.id) === l.qty);
+        let label;
+        if (full) { moveAll(src, dst); label = 'Пересадил: стол ' + src.name + ' → стол ' + dst.name; }
+        else { const n = movePart(src, dst, pick); label = 'Перенёс ' + pos(n) + ' → стол ' + dst.name; }
+        save(); vib(20);
+        closeSheet().then(() => {
+          if (full && fromOrder && route() === '#order/' + src.id) history.replaceState(history.state, '', '#order/' + dst.id);
+          render();
+          toast(label, 'Вернуть', () => {
+            S.tables = JSON.parse(snap); save();
+            if (full && fromOrder && route() === '#order/' + dst.id) history.replaceState(history.state, '', '#order/' + src.id);
+            if (!sheetOpen) render();
+          });
+        });
+      };
+    });
+}
+
 /* ================= Экран заказа ================= */
 let CUR = null, RES = [];
 function ensureOrder(t) { if (!t.order) t.order = { opened: Date.now(), lines: [], guests: 0, cg: 0 }; return t.order; }
@@ -1056,6 +1172,7 @@ function renderOrder(tid) {
   app.innerHTML = '<div class="scr order">' +
     '<div class="top back order-top"><button type="button" class="icon-btn" id="o-back" aria-label="Назад к столам">' + ICON.back + '</button>' +
     '<div class="ttl"><h1>Стол ' + esc(t.name) + '</h1><div class="sub" id="o-sub"></div></div>' +
+    '<button type="button" class="icon-btn" id="o-mv" aria-label="Пересадить на другой стол" hidden>' + ICON.move + '</button>' +
     '<button type="button" class="close-btn" id="o-close">Закрыть счёт</button></div>' +
     '<div class="lines" id="o-lines"></div>' +
     '<div class="foot" id="o-foot" hidden></div>' +
@@ -1068,6 +1185,7 @@ function renderOrder(tid) {
     '</div>';
   $('#o-back').onclick = goBack;
   $('#o-close').onclick = () => closeCheckFlow(t);
+  $('#o-mv').onclick = () => moveSheet(t);
   $('#o-gb').onclick = () => guestsSheet();
   const q = $('#o-q');
   q.addEventListener('input', renderResults);
@@ -1128,6 +1246,7 @@ function renderLines(flashId) {
   if (flashId) { const el = box.querySelector('[data-id="' + flashId + '"]'); if (el) el.scrollIntoView({ block: 'nearest' }); }
   renderFoot(); renderSub(); renderGuests();
   $('#o-close').hidden = !busyT(t);
+  $('#o-mv').hidden = !busyT(t) || S.tables.length < 2;
 }
 function renderSub() {
   const t = CUR, o = t && t.order, el = $('#o-sub'); if (!el) return;
@@ -1289,6 +1408,7 @@ function lineSheet(l) {
     '<label class="field"><span>Комментарий — вкус, «без лука», что угодно</span><input id="ls-cm" value="' + esc(l.cm) + '" maxlength="80" autocomplete="off" enterkeyhint="done"></label>' +
     (S.recent.length ? '<div class="chips" id="ls-chips">' + S.recent.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '') +
     '<button type="button" class="btn pri" id="ls-ok">Готово</button>' +
+    (S.tables.length > 1 ? '<button type="button" class="btn sec" id="ls-mv">' + ICON.move + ' Перенести на другой стол</button>' : '') +
     '<button type="button" class="btn dan" id="ls-del">Удалить из заказа</button>', sh => {
       const qo = $('#ls-q', sh), m = $('#ls-m', sh);
       const upd = () => { qo.textContent = l.qty; m.disabled = l.qty <= 1; };
@@ -1303,6 +1423,7 @@ function lineSheet(l) {
       cm.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); closeSheet(); } };
       $$('#ls-chips .chip', sh).forEach(c => c.onclick = () => { cm.value = c.dataset.c; l.cm = cm.value; save(); $$('#ls-chips .chip', sh).forEach(x => x.classList.toggle('on', x === c)); });
       $('#ls-ok', sh).onclick = () => closeSheet();
+      if ($('#ls-mv', sh)) $('#ls-mv', sh).onclick = () => moveSheet(t, { part: true, pre: l.id });
       $('#ls-del', sh).onclick = () => {
         const L = o.lines, i = L.indexOf(l);
         if (i >= 0) L.splice(i, 1);
