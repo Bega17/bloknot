@@ -279,6 +279,10 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .toggle.on .sw{background:var(--accent)}
 .toggle.on .sw::after{left:23px}
 .toggle.stopt.on .sw{background:var(--danger)}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px;margin:10px 0 4px}
+.vgrid button{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:17px;font-weight:720;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:4px}
+.vgrid button small{font-size:11px;font-weight:650;color:var(--muted)}
+.vgrid button:disabled{opacity:.5}
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin:8px 0}
 .tgrid button{min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:20px;font-weight:760}
 .tgrid button.busy{border-color:var(--accent);color:var(--accent)}
@@ -320,7 +324,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.6', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.7', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -446,14 +450,30 @@ function migrate(s) {
   return s;
 }
 let NEEDS_SAVE = false;   // старый формат переводится и сразу сохраняется в новом
+/* Защита от старых вкладок. Каждое сохранение получает номер (rev) и пишется в две копии:
+   KEY и KEY-safe, а номер последнего — в KEY-rev. Старая вкладка Блокнота (старый код)
+   пишет только KEY, без нового номера: если в KEY номер меньше, чем в KEY-safe, значит
+   его затёрли устаревшими данными, и свежая копия берётся из KEY-safe. */
+const SAFE_KEY = KEY + '-safe', REV_KEY = KEY + '-rev';
+let MY_REV = 0, RECOVERED = false;
+const readRaw = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const revOf = raw => { try { const o = JSON.parse(raw); return (o && +o.rev) || 0; } catch (e) { return -1; } };
+const storedRev = () => +readRaw(REV_KEY) || 0;
 function load() {
   let raw = null;
   try {
     raw = localStorage.getItem(KEY);
+    const safe = localStorage.getItem(SAFE_KEY);
+    if (safe && (!raw || revOf(safe) > revOf(raw))) {
+      if (raw) { RECOVERED = true; try { localStorage.setItem(KEY + '-stale', raw); } catch (_) {} }
+      raw = safe; NEEDS_SAVE = true;
+    }
     if (!raw) return defState();
     const obj = JSON.parse(raw);
     if (!obj || obj.v !== VERSION) NEEDS_SAVE = true;
-    return migrate(obj);
+    const st = migrate(obj);
+    MY_REV = +st.rev || 0;
+    return st;
   } catch (e) {
     try { if (raw) localStorage.setItem(KEY + '-broken-' + Date.now(), raw); } catch (_) {}
     return defState();
@@ -462,20 +482,48 @@ function load() {
 const total = lines => lines.reduce((a, l) => a + (l.price != null ? l.price * l.qty : 0), 0);
 let S = load();
 let saveT = null, saveWarned = false;
+function writeState() {
+  S.rev = Math.max(MY_REV, storedRev()) + 1;
+  const txt = JSON.stringify(S);
+  try { localStorage.setItem(KEY, txt); localStorage.setItem(SAFE_KEY, txt); localStorage.setItem(REV_KEY, String(S.rev)); MY_REV = S.rev; }
+  catch (e) { if (!saveWarned) { saveWarned = true; toast('Не получилось сохранить: память браузера заполнена. Сохрани копию в «Данные».'); } }
+}
+function persist() {
+  saveT = null;
+  if (storedRev() > MY_REV) { adoptStored(); return; }   // другое окно Блокнота уже записало более свежее
+  writeState();
+}
 function save(now) {
   clearTimeout(saveT);
-  const f = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { if (!saveWarned) { saveWarned = true; toast('Не получилось сохранить: память браузера заполнена. Сохрани копию в «Данные».'); } }
-  };
-  if (now) f(); else saveT = setTimeout(f, 120);
+  if (now) persist(); else saveT = setTimeout(persist, 120);
   SY.dirtyState = true; syncSave(); schedulePush();
 }
+function flushSave() { if (saveT) { clearTimeout(saveT); persist(); } }
+/* Свежее ли то, что у меня в памяти? Вызывается, когда окно снова на экране, и перед отправкой. */
+function freshen() {
+  if (storedRev() > MY_REV) { adoptStored(); return true; }
+  const raw = readRaw(KEY);
+  if (raw && revOf(raw) < MY_REV) {          // старая вкладка затёрла данные — возвращаю свои
+    try { localStorage.setItem(KEY + '-stale', raw); } catch (_) {}
+    writeState(); SY.dirtyState = true; syncSave(); schedulePush(2000);
+    toast('Вернул свежие данные: старая вкладка Блокнота пыталась их затереть');
+  }
+  return false;
+}
+function adoptStored() {
+  const raw = readRaw(SAFE_KEY) || readRaw(KEY); if (!raw) return;
+  let st; try { st = migrate(JSON.parse(raw)); } catch (e) { return; }
+  S = st; MY_REV = +st.rev || 0;
+  if (sheetOpen) closeSheetSilently();
+  buildIdx(); render();
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { save(true); pushNow(); }
-  else { if (checkStopDay()) render(); else if (!sheetOpen) refreshLive(); schedulePush(3000); checkInbox(); }
+  if (document.visibilityState === 'hidden') { flushSave(); pushNow(); }
+  else { freshen(); if (checkStopDay()) render(); else if (!sheetOpen) refreshLive(); schedulePush(3000); checkInbox(); }
 });
-window.addEventListener('pagehide', () => save(true));
+window.addEventListener('pagehide', flushSave);
+window.addEventListener('pageshow', ev => { if (ev.persisted) freshen(); });
+window.addEventListener('storage', ev => { if (ev.key === REV_KEY || ev.key === KEY) freshen(); });
 
 const hasPrices = lines => lines.some(l => l.price != null);
 const busyT = t => !!(t.order && (t.order.lines.length || t.order.guests));
@@ -661,6 +709,7 @@ function schedulePush(ms) {
 async function pushNow(manual) {
   if (!tok()) { if (manual) toast('Нет ключа GitHub на этом телефоне'); return false; }
   if (pushing) { schedulePush(4000); return false; }
+  flushSave(); freshen();
   if (!SY.inited) { S.history.forEach(h => { SY.dirtyDays[h.day] = true; }); SY.dirtyState = true; SY.inited = true; syncSave(); }
   if (!manual && !SY.dirtyState && !Object.keys(SY.dirtyDays).length) return true;
   clearTimeout(pushT);
@@ -692,15 +741,21 @@ function updateSyncMarks() {
   const d = $('#t-set .dot'); if (d) d.hidden = !(tok() && SY.err);
   if ((location.hash || '') === '#settings' && !sheetOpen) renderSyncCard();
 }
-async function restoreFromRepo() {
-  const st = JSON.parse((await ghGetText('state.json')).text);
+async function repoVersions() {
+  const r = await gh('/commits?path=state.json&per_page=100');
+  if (!r.ok) throw { st: r.status };
+  return (await r.json()).map(c => ({ sha: c.sha, at: Date.parse((c.commit && (c.commit.committer || c.commit.author) || {}).date) || 0 })).filter(v => v.sha);
+}
+async function restoreFromRepo(ref) {
+  const q = ref ? '?ref=' + encodeURIComponent(ref) : '';
+  const st = JSON.parse((await ghGetText('state.json' + q)).text);
   if (!st || st.app !== APP || !st.state) throw { st: 'bad' };
   const hist = [];
-  const l = await gh('/contents/checks');
+  const l = await gh('/contents/checks' + q);
   if (l.ok) {
     const files = (await l.json()).filter(f => /\.json$/.test(f.name));
     for (const f of files) {
-      try { const d = JSON.parse((await ghGetText('checks/' + f.name)).text); hist.push(...(d.checks || [])); } catch (_) {}
+      try { const d = JSON.parse((await ghGetText('checks/' + f.name + q)).text); hist.push(...(d.checks || [])); } catch (_) {}
     }
   } else if (l.status !== 404) throw { st: l.status };
   hist.sort((a, b) => b.closed - a.closed);
@@ -1884,16 +1939,46 @@ function renderSyncCard() {
 }
 async function pullFlow() {
   const b = $('#s-pull'); if (b) { b.disabled = true; b.textContent = 'Загружаю…'; }
-  let r;
-  try { r = await restoreFromRepo(); }
-  catch (e) { toast(e && e.st === 'bad' ? 'В репозитории нет копии Блокнота' : 'Не получилось: ' + ghErr(e)); renderSyncCard(); return; }
+  let list;
+  try { list = await repoVersions(); }
+  catch (e) { toast('Не получилось: ' + ghErr(e)); renderSyncCard(); return; }
+  renderSyncCard();
+  if (!list.length) { toast('В репозитории нет копии Блокнота'); return; }
+  const today = dayKey(Date.now());
+  const lab = v => (dayKey(v.at) === today ? '' : dayTime(v.at).replace(/,?\s*\d{1,2}:\d{2}$/, '') + ', ') + hm(v.at);
+  openSheet('<div class="sh-t">Какую копию загрузить?</div>' +
+    '<div class="sh-s">Копия уходит на GitHub через полминуты после изменений. Выбери время, когда всё было правильно — сначала покажу, что в ней.</div>' +
+    '<div class="vgrid" id="pv-list">' + list.map((v, i) => '<button type="button" data-i="' + i + '">' + (i === 0 ? '<small>последняя</small>' : '') + esc(lab(v)) + '</button>').join('') + '</div>' +
+    '<div class="err" id="pv-err"></div>', sh => {
+      $('#pv-list', sh).onclick = async ev => {
+        const bt = ev.target.closest('[data-i]'); if (!bt || bt.disabled) return;
+        const v = list[+bt.dataset.i], txt = bt.innerHTML;
+        bt.disabled = true; bt.textContent = '…';
+        let r;
+        try { r = await restoreFromRepo(v.sha); }
+        catch (e) { bt.disabled = false; bt.innerHTML = txt; $('#pv-err', sh).textContent = e && e.st === 'bad' ? 'В этой копии нет данных Блокнота' : 'Не получилось: ' + ghErr(e); return; }
+        pullConfirm(r, v.at);
+      };
+    }, () => renderSyncCard());
+}
+function pullConfirm(r, at) {
   const st = r.state;
-  openSheet('<div class="sh-t">Загрузить из GitHub?</div>' +
-    '<div class="sh-s">Копия от ' + (r.saved ? dayTime(Date.parse(r.saved)) : '?') + ': ' + pos((st.menu && st.menu.items || []).length) + ' меню, ' + (st.tables || []).length + ' ' + plural((st.tables || []).length, 'стол', 'стола', 'столов') + ', ' + st.history.length + ' ' + plural(st.history.length, 'закрытый счёт', 'закрытых счёта', 'закрытых счетов') + '.</div>' +
-    '<p style="margin:4px 2px 8px">Всё, что сейчас в телефоне, заменится этой копией.</p>' +
-    '<button type="button" class="btn pri" id="pl-ok">Загрузить</button><button type="button" class="btn sec" id="pl-no">Отмена</button>', sh => {
-      $('#pl-no', sh).onclick = () => closeSheet();
-      $('#pl-ok', sh).onclick = () => { S = migrate(st); save(true); buildIdx(); closeSheet().then(() => { render(); toast('Загружено из GitHub'); }); };
+  const busy = (st.tables || []).filter(t => t.order && ((t.order.lines || []).length || t.order.guests));
+  openSheet('<div class="sh-t">Загрузить копию от ' + hm(at) + '?</div>' +
+    '<div class="sh-s">' + dayTime(at) + ': ' + pos((st.menu && st.menu.items || []).length) + ' меню, ' + (st.tables || []).length + ' ' + plural((st.tables || []).length, 'стол', 'стола', 'столов') + ', ' + st.history.length + ' ' + plural(st.history.length, 'закрытый счёт', 'закрытых счёта', 'закрытых счетов') + '.</div>' +
+    '<div class="mv-all"><b>Заняты:</b> ' + (busy.length ? busy.map(t => esc(t.name) + ' <span class="muted">(' + (t.order.lines || []).length + ')</span>').join(' · ') : 'ни одного') + '</div>' +
+    '<p style="margin:8px 2px">Всё, что сейчас в телефоне, заменится этой копией.</p>' +
+    '<button type="button" class="btn pri" id="pl-ok">Загрузить</button><button type="button" class="btn sec" id="pl-no">Выбрать другое время</button>', sh => {
+      $('#pl-no', sh).onclick = () => { closeSheet().then(pullFlow); };
+      $('#pl-ok', sh).onclick = () => {
+        S = migrate(st);
+        S.history.forEach(h => { SY.dirtyDays[h.day] = true; });
+        save(true); buildIdx();
+        closeSheet().then(() => {
+          history.replaceState({ d: 0 }, '', '#tables'); render();
+          toast('Загружена копия от ' + hm(at)); pushNow();
+        });
+      };
     }, () => renderSyncCard());
 }
 function keySheet() {
@@ -1987,6 +2072,7 @@ $('#file-backup').addEventListener('change', async e => {
 /* ================= Старт ================= */
 S = migrate(S);
 if (NEEDS_SAVE) save(true);
+if (RECOVERED) setTimeout(() => toast('Вернул свежие данные: старая вкладка Блокнота пыталась их затереть'), 600);
 buildIdx();
 checkStopDay();
 history.replaceState({ d: 0 }, '', '#tables');

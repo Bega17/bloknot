@@ -1,16 +1,20 @@
 /* Блокнот официанта: работа без интернета.
    Сначала сеть (чтобы обновления доходили сразу), при плохой связи через 3 секунды — сохранённая копия. */
-const CACHE = 'bloknot-v8';
+const CACHE = 'bloknot-v9';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
 
+/* Новая версия: старые копии Блокнота, которые висят в фоне (вкладки, второе окно),
+   перезагружаются — тогда старый код со старыми данными в памяти не сможет их записать. */
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+    .then(() => self.clients.claim())
+    .then(() => self.clients.matchAll({ type: 'window' }))
+    .then(list => Promise.all(list.map(c => (c.visibilityState === 'hidden' && c.navigate) ? c.navigate(c.url).catch(() => null) : null))));
 });
 
 self.addEventListener('fetch', e => {
