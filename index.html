@@ -174,7 +174,15 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .q-row{display:flex;align-items:stretch;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:8px;min-height:76px;overflow:hidden}
 .q-row.drink{background:var(--drink);border-color:var(--drink-line)}
 .q-row.col{box-shadow:inset 7px 0 0 var(--lc)}
-.q-main{flex:1;min-width:0;padding:9px 4px 9px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.q-main{flex:1;min-width:0;padding:9px 4px 9px 10px;text-align:left;display:flex;align-items:center;gap:10px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.q-txt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.q-chk{flex:none;width:30px;height:30px;border-radius:50%;border:2.5px solid #B3A797;background:#fff;display:grid;place-items:center;color:#fff}
+.q-row.sel{outline:3px solid var(--ok);outline-offset:-3px}
+.q-row.sel .q-chk{background:var(--ok);border-color:var(--ok)}
+.q-bar{display:flex;gap:8px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);flex:none;box-shadow:0 -6px 16px rgba(60,40,20,.1)}
+.q-go{flex:1;min-height:56px;border-radius:14px;background:var(--ok);color:#fff;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px}
+.q-go:active{filter:brightness(.88)}
+.q-x{width:56px;min-height:56px;border-radius:14px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;flex:none}
 .q-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .q-tab{background:var(--ink);color:#fff;font-weight:800;font-size:15px;border-radius:9px;padding:2px 9px;white-space:nowrap}
 .q-g{font-size:14px;font-weight:700;color:var(--accent)}
@@ -188,8 +196,11 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .q-done{flex:none;width:96px;background:var(--ok);color:#fff;font-weight:800;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .q-done:active{filter:brightness(.88)}
 .q-row.gone{opacity:.62}
+@media (max-width:380px){.q-done{width:84px}.q-main{gap:8px;padding-left:8px}.q-chk{width:27px;height:27px}}
 .q-row.gone .q-done{background:var(--bg);color:var(--ink);border-left:1px solid var(--line);font-size:14px;font-weight:750}
-.q-sec{display:flex;align-items:baseline;gap:8px;margin:16px 4px 8px;color:var(--muted);font-weight:700;font-size:14px}
+.q-sec{display:flex;align-items:center;gap:8px;width:100%;min-height:50px;margin:14px 0 8px;padding:0 14px;border-radius:14px;border:1px dashed var(--drink-line);color:var(--muted);font-weight:700;font-size:14.5px;text-align:left}
+.q-sec .ar{margin-left:auto;transition:transform .15s}
+.q-sec.open .ar{transform:rotate(90deg)}
 /* ---------- history ---------- */
 .fchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;flex:none}
 .fchips::-webkit-scrollbar{display:none}
@@ -295,7 +306,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.1', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.2', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1015,6 +1026,7 @@ function lineHTML(l, flash) {
     '<div class="ln-sum">' + (l.price != null ? money(l.price * l.qty) : '') + '</div>' +
     '<button type="button" class="ln-plus" data-plus="' + l.id + '" aria-label="Ещё одну">' + ICON.plus + '</button></div>';
 }
+const servedLast = arr => arr.map((l, i) => [l, i]).sort((a, b) => (a[0].st === 'served') - (b[0].st === 'served') || a[1] - b[1]).map(x => x[0]);
 function renderLines(flashId) {
   const t = CUR; if (!t) return;
   const o = t.order, L = o ? o.lines : [];
@@ -1030,14 +1042,14 @@ function renderLines(flashId) {
     for (let g = 1; g <= o.guests; g++) groups.push(g);
     groups.push(0);
     for (const g of groups) {
-      const gl = L.filter(l => (l.g || 0) === g);
+      const gl = servedLast(L.filter(l => (l.g || 0) === g));
       if (g === 0 && !gl.length) continue;
       h += '<div class="gh"><b>' + (g ? 'Гость ' + g : 'Общее') + '</b>' + (o.cg === g ? '· сейчас выбран' : '') + (gl.length && hasPrices(gl) ? '<span>' + money(total(gl)) + '</span>' : '') + '</div>';
       h += gl.length ? gl.map(l => lineHTML(l, l.id === flashId)).join('') : '<div class="gh-empty">пока ничего</div>';
     }
     box.innerHTML = h;
   } else {
-    box.innerHTML = L.map(l => lineHTML(l, l.id === flashId)).join('');
+    box.innerHTML = servedLast(L).map(l => lineHTML(l, l.id === flashId)).join('');
   }
   if (flashId) { const el = box.querySelector('[data-id="' + flashId + '"]'); if (el) el.scrollIntoView({ block: 'nearest' }); }
   renderFoot(); renderSub(); renderGuests();
@@ -1307,44 +1319,81 @@ function servedRecently() {
   return out.slice(0, 12);
 }
 function qTimeText(l) { const m = Math.max(0, Math.floor((Date.now() - (l.sentAt || Date.now())) / 60000)); return { m, txt: m < 1 ? 'только что' : m + ' мин' }; }
+const QSEL = new Set();          // выбранные строки очереди (отдать разом)
+let QDONE_OPEN = false;          // раскрыт ли блок «Отдано недавно»
 function qRow(x, gone) {
   const { t, l } = x, col = colorOf(l.color);
   const tm = qTimeText(l), al = !gone && tm.m >= S.settings.wait;
   const who = t.order && t.order.guests ? (l.g ? 'гость ' + l.g : 'общее') : '';
-  return '<div class="q-row' + (l.drink ? ' drink' : '') + (col ? ' col' : '') + (gone ? ' gone' : '') + '" data-l="' + l.id + '"' + (col ? ' style="--lc:' + col + '"' : '') + '>' +
-    '<button type="button" class="q-main" data-open="' + t.id + '" aria-label="Открыть стол ' + esc(t.name) + '">' +
-    '<span class="q-top"><span class="q-tab">Стол ' + esc(t.name) + '</span>' + (who ? '<span class="q-g">' + who + '</span>' : '') +
+  const sel = !gone && QSEL.has(l.id);
+  return '<div class="q-row' + (l.drink ? ' drink' : '') + (col ? ' col' : '') + (gone ? ' gone' : '') + (sel ? ' sel' : '') + '" data-l="' + l.id + '"' + (col ? ' style="--lc:' + col + '"' : '') + '>' +
+    '<div class="q-main"' + (gone ? '' : ' role="button" tabindex="0" data-pick="' + l.id + '" data-t="' + t.id + '" aria-label="Выбрать"') + '>' +
+    (gone ? '' : '<span class="q-chk">' + (sel ? ICON.check : '') + '</span>') +
+    '<span class="q-txt"><span class="q-top"><span class="q-tab">Стол ' + esc(t.name) + '</span>' + (who ? '<span class="q-g">' + who + '</span>' : '') +
     '<span class="q-time' + (al ? ' al' : '') + '" data-sent="' + (gone ? 0 : (l.sentAt || 0)) + '">' + (gone ? 'отдал ' + hm(l.servedAt) : '⏱ ' + tm.txt) + '</span></span>' +
     '<span class="q-name"><span class="q">' + l.qty + '×</span> ' + esc(l.name) + '</span>' +
-    (l.cm ? '<span class="q-cm">' + esc(l.cm) + '</span>' : '') + '</button>' +
+    (l.cm ? '<span class="q-cm">' + esc(l.cm) + '</span>' : '') + '</span></div>' +
     '<button type="button" class="q-done" data-' + (gone ? 'undo' : 'done') + '="' + l.id + '">' + (gone ? 'Не отдал' : ICON.check + 'Отдал') + '</button></div>';
 }
 function findLine(id) { for (const t of S.tables) { if (!t.order) continue; const l = t.order.lines.find(x => x.id === id); if (l) return { t, l }; } return null; }
 function renderQueue() {
+  const prev = $('#q-body'), keepScroll = prev && route() === '#queue' ? prev.scrollTop : 0;
   const q = queueLines(), done = servedRecently();
+  const pend = new Set(q.map(x => x.l.id));
+  [...QSEL].forEach(id => { if (!pend.has(id)) QSEL.delete(id); });
   const oldest = q.length ? qTimeText(q[0].l).m : 0;
   app.innerHTML = '<div class="scr swipe"><div class="top"><div class="ttl"><h1>Очередь</h1><div class="sub">' +
     (q.length ? q.length + ' ' + plural(q.length, 'блюдо ждёт', 'блюда ждут', 'блюд ждут') + (oldest >= 1 ? ' · дольше всех ' + oldest + ' мин' : '') : 'Всё вбитое уже отдано') + '</div></div></div>' +
     '<div class="body" id="q-body">' +
-    (q.length ? q.map(x => qRow(x, false)).join('') :
+    (q.length ? q.map(x => qRow(x, false)).join('') +
+      '<p class="hint">Тап по строке — выбрать, можно несколько, и отдать разом кнопкой внизу. Долгое нажатие — открыть стол.</p>' :
       '<div class="card"><h2>Пока пусто</h2><p>Сюда встаёт всё, что отмечено «вбито», со всех столов — сверху то, что вбил раньше. Вынесли блюдо — смотришь, какой это стол, и жмёшь «Отдал».</p></div>') +
-    (done.length ? '<div class="q-sec">Только что отдал</div>' + done.map(x => qRow(x, true)).join('') : '') +
-    '</div>' + navBar('queue') + '</div>';
+    (done.length ? '<button type="button" class="q-sec' + (QDONE_OPEN ? ' open' : '') + '" id="q-dtg">Отдано недавно · ' + done.length + '<span class="ar">' + ICON.chev + '</span></button>' +
+      (QDONE_OPEN ? done.map(x => qRow(x, true)).join('') : '') : '') +
+    '</div>' +
+    '<div class="q-bar" id="q-bar" hidden><button type="button" class="q-x" id="q-x" aria-label="Снять выбор">' + ICON.x + '</button>' +
+    '<button type="button" class="q-go" id="q-go"></button></div>' +
+    navBar('queue') + '</div>';
   const body = $('#q-body');
+  if (keepScroll) body.scrollTop = keepScroll;
+  $$('#q-body [data-pick]').forEach(el => pressable(el, () => toggleSel(el.dataset.pick), () => nav('#order/' + el.dataset.t)));
   body.addEventListener('click', ev => {
-    const d = ev.target.closest('[data-done]'), u = ev.target.closest('[data-undo]'), o = ev.target.closest('[data-open]');
-    if (d) {
-      const f = findLine(d.dataset.done); if (!f) return;
-      setStatus(f.l, 'served'); save(); vib(15);
-      renderQueue();
-      toast('Отдал: ' + f.l.name + ' → стол ' + f.t.name, 'Вернуть', () => { if (f.l.st === 'served') { setStatus(f.l, 'sent'); save(); } if (route() === '#queue' && !sheetOpen) renderQueue(); });
-    } else if (u) {
-      const f = findLine(u.dataset.undo); if (!f) return;
-      setStatus(f.l, 'sent'); save(); vib(10); renderQueue();
-    } else if (o) nav('#order/' + o.dataset.open);
+    const d = ev.target.closest('[data-done]'), u = ev.target.closest('[data-undo]');
+    if (d) serveMany([d.dataset.done]);
+    else if (u) { const f = findLine(u.dataset.undo); if (!f) return; setStatus(f.l, 'sent'); save(); vib(10); renderQueue(); }
+    else if (ev.target.closest('#q-dtg')) { QDONE_OPEN = !QDONE_OPEN; renderQueue(); }
   });
+  $('#q-x').onclick = () => { QSEL.clear(); renderQueue(); };
+  $('#q-go').onclick = () => serveMany([...QSEL]);
+  renderQBar();
   swipeNav($('.scr'), null, () => { if (history.state && history.state.d > 0) goBack(); else { history.replaceState({ d: 0 }, '', '#tables'); render(); } });
   bindNav('queue');
+}
+function toggleSel(id) {
+  if (QSEL.has(id)) QSEL.delete(id); else QSEL.add(id);
+  const on = QSEL.has(id), row = $('#q-body .q-row[data-l="' + id + '"]');
+  if (row) { row.classList.toggle('sel', on); const c = row.querySelector('.q-chk'); if (c) c.innerHTML = on ? ICON.check : ''; }
+  vib(8); renderQBar();
+}
+function renderQBar() {
+  const bar = $('#q-bar'); if (!bar) return;
+  const n = QSEL.size;
+  bar.hidden = !n;
+  if (n) $('#q-go').innerHTML = ICON.check + ' Отдал выбранные · ' + n;
+}
+function serveMany(ids) {
+  const now = Date.now(), done = [];
+  ids.forEach(id => { const f = findLine(id); if (f && f.l.st === 'sent') { setStatus(f.l, 'served'); f.l.servedAt = now; done.push(f); } });
+  ids.forEach(id => QSEL.delete(id));
+  if (!done.length) { renderQueue(); return; }
+  save(); vib(done.length > 1 ? 25 : 15);
+  renderQueue();
+  const tables = [...new Set(done.map(f => f.t.name))];
+  const label = done.length === 1 ? done[0].l.name + ' → стол ' + done[0].t.name : pos(done.length) + ' → ' + (tables.length === 1 ? 'стол ' : 'столы ') + tables.join(', ');
+  toast('Отдал: ' + label, 'Вернуть', () => {
+    done.forEach(f => { if (f.l.st === 'served' && f.l.servedAt === now) setStatus(f.l, 'sent'); });
+    save(); if (route() === '#queue' && !sheetOpen) renderQueue();
+  });
 }
 function refreshQueueTimes() {
   let changed = false;
