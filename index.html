@@ -26,6 +26,7 @@ input,textarea,select{font:inherit;color:inherit}
 [hidden]{display:none!important}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
 .scr{flex:1;display:flex;flex-direction:column;min-height:0}
+.scr.swipe{touch-action:pan-y}   /* горизонтальный свайп ловим сами, без «назад» браузера */
 .top{display:flex;align-items:center;gap:6px;padding:calc(8px + var(--safe-t)) 10px 6px 14px;min-height:60px;flex:none}
 .top.back{padding-left:4px}
 .ttl{flex:1;min-width:0}
@@ -169,6 +170,26 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .m-item .pr{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .m-item.drink{background:rgba(226,217,203,.45)}
 .tag{font-size:11.5px;font-weight:800;color:#fff;background:var(--danger);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+/* ---------- queue ---------- */
+.q-row{display:flex;align-items:stretch;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:8px;min-height:76px;overflow:hidden}
+.q-row.drink{background:var(--drink);border-color:var(--drink-line)}
+.q-row.col{box-shadow:inset 7px 0 0 var(--lc)}
+.q-main{flex:1;min-width:0;padding:9px 4px 9px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.q-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.q-tab{background:var(--ink);color:#fff;font-weight:800;font-size:15px;border-radius:9px;padding:2px 9px;white-space:nowrap}
+.q-g{font-size:14px;font-weight:700;color:var(--accent)}
+.q-time{margin-left:auto;font-size:13.5px;color:var(--muted);font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.q-time.al{color:var(--alert);font-weight:800}
+.q-name{font-size:17.5px;font-weight:700;overflow-wrap:anywhere;line-height:1.25}
+.q-name .q{color:var(--accent);font-weight:850;margin-right:3px}
+.q-row.col .q-name{color:var(--lc)}
+.q-row.col .q-name .q{color:inherit}
+.q-cm{font-size:14px;font-style:italic;color:var(--ink);opacity:.85;overflow-wrap:anywhere}
+.q-done{flex:none;width:96px;background:var(--ok);color:#fff;font-weight:800;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.q-done:active{filter:brightness(.88)}
+.q-row.gone{opacity:.62}
+.q-row.gone .q-done{background:var(--bg);color:var(--ink);border-left:1px solid var(--line);font-size:14px;font-weight:750}
+.q-sec{display:flex;align-items:baseline;gap:8px;margin:16px 4px 8px;color:var(--muted);font-weight:700;font-size:14px}
 /* ---------- history ---------- */
 .fchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;flex:none}
 .fchips::-webkit-scrollbar{display:none}
@@ -274,7 +295,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.0', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.1', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -318,6 +339,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.54V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.54-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.54V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.54 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.54 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.54 1z"/></svg>',
   tables: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
   menu: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  queue: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 18.5h19"/><path d="M4.5 18.5a7.5 7.5 0 0 1 15 0"/><path d="M12 11V9.2"/><circle cx="12" cy="8" r="1.2"/></svg>',
   hist: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/></svg>',
   stop: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
@@ -672,6 +694,7 @@ function render() {
   const h = route();
   if (h.startsWith('#order/')) renderOrder(decodeURIComponent(h.slice(7)));
   else if (h === '#menu') renderMenu();
+  else if (h === '#queue') renderQueue();
   else if (h === '#history') renderHistory();
   else if (h === '#stop') renderStop();
   else if (h === '#settings') renderSettings();
@@ -739,7 +762,9 @@ function pressable(el, onTap, onLong) {
 function navBar(on) {
   const sc = stopCount();
   const b = (k, ic, label, extra) => '<button type="button" data-go="' + k + '" class="' + (on === k ? 'on' : '') + '">' + ic + label + (extra || '') + '</button>';
-  return '<nav class="nav">' + b('tables', ICON.tables, 'Столы') + b('history', ICON.hist, 'История') + b('menu', ICON.menu, 'Меню') +
+  const qc = queueLines().length;
+  return '<nav class="nav">' + b('tables', ICON.tables, 'Столы') + b('queue', ICON.queue, 'Очередь', qc ? '<span class="bdg" style="background:var(--ok)">' + qc + '</span>' : '') +
+    b('history', ICON.hist, 'История') + b('menu', ICON.menu, 'Меню') +
     b('stop', ICON.stop, 'Стоп', sc ? '<span class="bdg">' + sc + '</span>' : '') + '</nav>';
 }
 function bindNav(on) {
@@ -750,6 +775,21 @@ function bindNav(on) {
     if (on === 'tables') nav('#' + go);
     else { history.replaceState({ d: (history.state && history.state.d) || 1 }, '', '#' + go); render(); }
   });
+}
+
+/* горизонтальный свайп между «Столами» и «Очередью» (второй лист справа) */
+function swipeNav(el, onLeft, onRight) {
+  let sx = 0, sy = 0, st = 0, on = false;
+  el.addEventListener('touchstart', e => {
+    on = e.touches.length === 1; if (!on) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    if (sx < 28 || sx > window.innerWidth - 28) on = false;   // свайп от края — это «назад» самого телефона, его не трогаем
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (!on || sheetOpen) return; on = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Date.now() - st < 700 && Math.abs(dx) > 70 && Math.abs(dy) < 50) { if (dx < 0 && onLeft) onLeft(); else if (dx > 0 && onRight) onRight(); }
+  }, { passive: true });
 }
 
 /* ================= Экран «Столы» ================= */
@@ -778,7 +818,7 @@ function renderTables() {
   const busy = S.tables.filter(busyT);
   const sum = busy.reduce((a, t) => a + total(t.order.lines), 0);
   const sub = busy.length ? 'Занято ' + busy.length + (sum ? ' · ' + money(sum) : '') : 'Все столы свободны';
-  app.innerHTML = '<div class="scr">' +
+  app.innerHTML = '<div class="scr swipe">' +
     '<div class="top"><div class="ttl"><h1>Столы</h1><div class="sub">' + sub + '</div></div>' +
     '<button type="button" class="icon-btn" id="t-set" aria-label="Данные и копия">' + ICON.gear + '<span class="dot" hidden></span></button></div>' +
     '<div class="body">' +
@@ -786,12 +826,13 @@ function renderTables() {
     '<div class="grid" id="t-grid">' + S.tables.map(t => { const v = tileView(t); return '<div class="' + v.cls + '" data-t="' + t.id + '" role="button" tabindex="0">' + v.html + '</div>'; }).join('') +
     '<button type="button" class="tile add" id="t-add">' + ICON.plus + '<span>Стол</span></button></div>' +
     (!S.menu.items.length ? '<div class="card" style="margin-top:16px"><h2>Меню пока пустое</h2><p>Открой вкладку «Меню» и загрузи список блюд с ценами — тогда в заказе заработает поиск.</p><button type="button" class="btn pri" id="t-tomenu">Открыть меню</button></div>' : '') +
-    '<p class="hint">Кружок с числом — сколько позиций ещё не вбито. Красный стол — ждут дольше ' + S.settings.wait + ' минут.<br>Долгое нажатие на стол — переименовать, разделить, объединить.</p>' +
+    '<p class="hint">Кружок с числом — сколько позиций ещё не вбито. Красный стол — ждут дольше ' + S.settings.wait + ' минут.<br>Долгое нажатие на стол — переименовать, разделить, объединить.<br>Свайп влево — очередь подачи.</p>' +
     '</div>' + navBar('tables') + '</div>';
   $$('#t-grid .tile[data-t]').forEach(el => {
     const id = el.dataset.t;
     pressable(el, () => nav('#order/' + id), () => tableSheet(id));
   });
+  swipeNav($('.scr'), () => nav('#queue'), null);
   $('#t-add').onclick = addTableSheet;
   $('#t-set').onclick = () => nav('#settings');
   if ($('#t-tomenu')) $('#t-tomenu').onclick = () => nav('#menu');
@@ -810,6 +851,7 @@ function refreshTiles() {
 function refreshLive() {
   const h = route();
   if (h === '#tables') refreshTiles();
+  else if (h === '#queue') refreshQueueTimes();
   else if (h.startsWith('#order/') && CUR) { renderFoot(); renderSub(); }
 }
 
@@ -1249,6 +1291,71 @@ function reopenCheck(rec, quiet) {
   else tt.order = { opened: rec.opened, lines: rec.lines, guests: rec.guests || 0, cg: 0 };
   markDay(rec.day); save(); render();
   if (!quiet) toast('Стол ' + tt.name + ' снова открыт');
+}
+
+/* ================= Экран «Очередь»: всё вбитое со всех столов по порядку ================= */
+function queueLines() {
+  const out = [];
+  S.tables.forEach((t, ti) => { if (t.order) t.order.lines.forEach((l, li) => { if (l.st === 'sent') out.push({ t, l, ti, li }); }); });
+  out.sort((a, b) => (a.l.sentAt || 0) - (b.l.sentAt || 0) || a.ti - b.ti || a.li - b.li);
+  return out;
+}
+function servedRecently() {
+  const out = [], since = Date.now() - 40 * 60000;
+  S.tables.forEach(t => { if (t.order) t.order.lines.forEach(l => { if (l.st === 'served' && l.servedAt > since) out.push({ t, l }); }); });
+  out.sort((a, b) => b.l.servedAt - a.l.servedAt);
+  return out.slice(0, 12);
+}
+function qTimeText(l) { const m = Math.max(0, Math.floor((Date.now() - (l.sentAt || Date.now())) / 60000)); return { m, txt: m < 1 ? 'только что' : m + ' мин' }; }
+function qRow(x, gone) {
+  const { t, l } = x, col = colorOf(l.color);
+  const tm = qTimeText(l), al = !gone && tm.m >= S.settings.wait;
+  const who = t.order && t.order.guests ? (l.g ? 'гость ' + l.g : 'общее') : '';
+  return '<div class="q-row' + (l.drink ? ' drink' : '') + (col ? ' col' : '') + (gone ? ' gone' : '') + '" data-l="' + l.id + '"' + (col ? ' style="--lc:' + col + '"' : '') + '>' +
+    '<button type="button" class="q-main" data-open="' + t.id + '" aria-label="Открыть стол ' + esc(t.name) + '">' +
+    '<span class="q-top"><span class="q-tab">Стол ' + esc(t.name) + '</span>' + (who ? '<span class="q-g">' + who + '</span>' : '') +
+    '<span class="q-time' + (al ? ' al' : '') + '" data-sent="' + (gone ? 0 : (l.sentAt || 0)) + '">' + (gone ? 'отдал ' + hm(l.servedAt) : '⏱ ' + tm.txt) + '</span></span>' +
+    '<span class="q-name"><span class="q">' + l.qty + '×</span> ' + esc(l.name) + '</span>' +
+    (l.cm ? '<span class="q-cm">' + esc(l.cm) + '</span>' : '') + '</button>' +
+    '<button type="button" class="q-done" data-' + (gone ? 'undo' : 'done') + '="' + l.id + '">' + (gone ? 'Не отдал' : ICON.check + 'Отдал') + '</button></div>';
+}
+function findLine(id) { for (const t of S.tables) { if (!t.order) continue; const l = t.order.lines.find(x => x.id === id); if (l) return { t, l }; } return null; }
+function renderQueue() {
+  const q = queueLines(), done = servedRecently();
+  const oldest = q.length ? qTimeText(q[0].l).m : 0;
+  app.innerHTML = '<div class="scr swipe"><div class="top"><div class="ttl"><h1>Очередь</h1><div class="sub">' +
+    (q.length ? q.length + ' ' + plural(q.length, 'блюдо ждёт', 'блюда ждут', 'блюд ждут') + (oldest >= 1 ? ' · дольше всех ' + oldest + ' мин' : '') : 'Всё вбитое уже отдано') + '</div></div></div>' +
+    '<div class="body" id="q-body">' +
+    (q.length ? q.map(x => qRow(x, false)).join('') :
+      '<div class="card"><h2>Пока пусто</h2><p>Сюда встаёт всё, что отмечено «вбито», со всех столов — сверху то, что вбил раньше. Вынесли блюдо — смотришь, какой это стол, и жмёшь «Отдал».</p></div>') +
+    (done.length ? '<div class="q-sec">Только что отдал</div>' + done.map(x => qRow(x, true)).join('') : '') +
+    '</div>' + navBar('queue') + '</div>';
+  const body = $('#q-body');
+  body.addEventListener('click', ev => {
+    const d = ev.target.closest('[data-done]'), u = ev.target.closest('[data-undo]'), o = ev.target.closest('[data-open]');
+    if (d) {
+      const f = findLine(d.dataset.done); if (!f) return;
+      setStatus(f.l, 'served'); save(); vib(15);
+      renderQueue();
+      toast('Отдал: ' + f.l.name + ' → стол ' + f.t.name, 'Вернуть', () => { if (f.l.st === 'served') { setStatus(f.l, 'sent'); save(); } if (route() === '#queue' && !sheetOpen) renderQueue(); });
+    } else if (u) {
+      const f = findLine(u.dataset.undo); if (!f) return;
+      setStatus(f.l, 'sent'); save(); vib(10); renderQueue();
+    } else if (o) nav('#order/' + o.dataset.open);
+  });
+  swipeNav($('.scr'), null, () => { if (history.state && history.state.d > 0) goBack(); else { history.replaceState({ d: 0 }, '', '#tables'); render(); } });
+  bindNav('queue');
+}
+function refreshQueueTimes() {
+  let changed = false;
+  $$('#q-body .q-row:not(.gone) .q-time').forEach(el => {
+    const sent = +el.dataset.sent; if (!sent) return;
+    const m = Math.max(0, Math.floor((Date.now() - sent) / 60000));
+    const txt = '⏱ ' + (m < 1 ? 'только что' : m + ' мин');
+    if (el.textContent !== txt) { el.textContent = txt; changed = true; }
+    el.classList.toggle('al', m >= S.settings.wait);
+  });
+  if (changed) { const q = queueLines(); const sub = $('.ttl .sub'); if (sub && q.length) { const m = qTimeText(q[0].l).m; sub.textContent = q.length + ' ' + plural(q.length, 'блюдо ждёт', 'блюда ждут', 'блюд ждут') + (m >= 1 ? ' · дольше всех ' + m + ' мин' : ''); } }
 }
 
 /* ================= Экран «История» ================= */
