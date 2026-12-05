@@ -306,7 +306,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.2', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.3', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -421,6 +421,7 @@ function migrate(s) {
   if (!Array.isArray(s.recent)) s.recent = [];
   if (s.lastBackup === undefined) s.lastBackup = null;
   if (s.stopDay === undefined) s.stopDay = null;
+  if (!Array.isArray(s.applied)) s.applied = [];
   if (!s.settings || typeof s.settings !== 'object') s.settings = {};
   if (!(s.settings.wait > 0)) s.settings.wait = 20;
   if (typeof s.settings.repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(s.settings.repo)) s.settings.repo = DEFAULT_REPO;
@@ -455,7 +456,7 @@ function save(now) {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { save(true); pushNow(); }
-  else { if (checkStopDay()) render(); else if (!sheetOpen) refreshLive(); schedulePush(3000); }
+  else { if (checkStopDay()) render(); else if (!sheetOpen) refreshLive(); schedulePush(3000); checkInbox(); }
 });
 window.addEventListener('pagehide', () => save(true));
 
@@ -669,7 +670,7 @@ async function pushNow(manual) {
   }
   return ok;
 }
-window.addEventListener('online', () => schedulePush(2000));
+window.addEventListener('online', () => { schedulePush(2000); checkInbox(true); });
 function updateSyncMarks() {
   const d = $('#t-set .dot'); if (d) d.hidden = !(tok() && SY.err);
   if ((location.hash || '') === '#settings' && !sheetOpen) renderSyncCard();
@@ -688,6 +689,75 @@ async function restoreFromRepo() {
   hist.sort((a, b) => b.closed - a.closed);
   const state = st.state; state.history = hist;
   return { state, saved: st.saved };
+}
+
+/* ---- правки меню из копии: в репозитории лежит inbox.json, Блокнот применяет каждую правку один раз ---- */
+const normName = v => String(v == null ? '' : v).toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+function findItemFor(op) {
+  let it = op.id ? S.menu.items.find(x => x.id === op.id) : null;
+  if (!it && op.match) { const n = normName(op.match); it = S.menu.items.find(x => normName(x.name) === n); }
+  return it || null;
+}
+function applyMenuOps(ops) {
+  const r = { set: 0, add: 0, del: 0 };
+  for (const op of ops) {
+    if (!op || typeof op !== 'object') continue;
+    if (op.op === 'set') {
+      const it = findItemFor(op); if (!it) continue;
+      let ch = false;
+      const nm = typeof op.name === 'string' ? op.name.trim().slice(0, 90) : '';
+      if (nm && nm !== it.name) {
+        S.tables.forEach(t => { if (t.order) t.order.lines.forEach(l => { if (l.item === it.id) l.name = nm; }); });
+        it.name = nm; ch = true;
+      }
+      if ('price' in op && (op.price === null || (typeof op.price === 'number' && op.price >= 0)) && op.price !== it.price) { it.price = op.price; ch = true; }
+      if (ch) r.set++;
+    } else if (op.op === 'add') {
+      const nm = typeof op.name === 'string' ? op.name.trim().slice(0, 90) : '';
+      const sn = typeof op.sec === 'string' ? op.sec.trim().slice(0, 40) : '';
+      if (!nm || !sn) continue;
+      let sec = S.menu.sections.find(x => normName(x.name) === normName(sn));
+      if (!sec) { sec = { id: uid(), name: sn, drink: typeof op.drink === 'boolean' ? op.drink : DRINK_RE.test(sn.toLowerCase()) }; S.menu.sections.push(sec); }
+      if (S.menu.items.some(x => x.sec === sec.id && normName(x.name) === normName(nm))) continue;
+      S.menu.items.push({ id: uid(), name: nm, price: typeof op.price === 'number' && op.price >= 0 ? op.price : null, sec: sec.id, stop: false });
+      r.add++;
+    } else if (op.op === 'remove') {
+      const it = findItemFor(op); if (!it) continue;
+      S.menu.items = S.menu.items.filter(x => x !== it); r.del++;
+    }
+  }
+  return r;
+}
+let inboxAt = 0, inboxBusy = false;
+async function checkInbox(force) {
+  if (!tok() || inboxBusy) return;
+  if (!force && Date.now() - inboxAt < 60000) return;
+  inboxAt = Date.now(); inboxBusy = true;
+  try {
+    let data;
+    try { data = JSON.parse((await ghGetText('inbox.json')).text); }
+    catch (e) { if (!(e && e.st)) inboxAt = 0; return; }   // файла нет — тихо; нет сети — проверю в следующий раз
+    const fresh = (data && Array.isArray(data.patches) ? data.patches : [])
+      .filter(p => p && p.id != null && Array.isArray(p.ops) && !S.applied.includes(String(p.id)));
+    if (!fresh.length) return;
+    const r = { set: 0, add: 0, del: 0 }, notes = [];
+    let bare = 0;                       // применённые правки без подписи
+    for (const p of fresh) {
+      const x = applyMenuOps(p.ops);
+      r.set += x.set; r.add += x.add; r.del += x.del;
+      S.applied.push(String(p.id));
+      if (!(x.set + x.add + x.del)) continue;
+      if (typeof p.note === 'string' && p.note.trim()) notes.push(p.note.trim().slice(0, 80)); else bare++;
+    }
+    if (S.applied.length > 200) S.applied = S.applied.slice(-200);
+    const n = r.set + r.add + r.del;
+    const what = notes.length && !bare ? notes.join('; ') : [r.set && 'изменено ' + r.set, r.add && 'добавлено ' + r.add, r.del && 'убрано ' + r.del].filter(Boolean).join(', ');
+    if (n) { SY.inboxLast = { at: Date.now(), n, note: what }; syncSave(); }
+    save(true); buildIdx();
+    if (!n) return;
+    if (!sheetOpen) { if (route().startsWith('#order/')) renderLines(); else render(); }
+    toast('Меню обновлено: ' + what, null, null, 4500);
+  } finally { inboxBusy = false; }
 }
 
 /* ================= Навигация, шторки, уведомления ================= */
@@ -1675,11 +1745,12 @@ function renderSyncCard() {
   box.innerHTML = '<h2>Копия в GitHub</h2>' +
     '<p>Как дневник «Пути мага»: через полминуты после изменений всё уходит в твой приватный репозиторий — столы, меню, стоп-лист, закрытые счета и сводка каждой смены.</p>' +
     '<p class="muted">Репозиторий: <b>' + esc(repoName) + '</b><br>Ключ: ' + (src === 'own' ? 'свой, вставлен в Блокнот' : src === 'game' ? 'тот же, что в «Пути мага»' : 'нет') + '</p>' + status +
+    '<p class="muted">Правки меню, которые присылает Claude, Блокнот забирает отсюда сам' + (SY.inboxLast ? '. Последняя: ' + dayTime(SY.inboxLast.at) + ' — ' + esc(SY.inboxLast.note) : '') + '.</p>' +
     '<button type="button" class="btn pri" id="s-push"' + (src ? '' : ' disabled') + '>Отправить сейчас</button>' +
     '<button type="button" class="btn sec" id="s-pull"' + (src ? '' : ' disabled') + '>Загрузить из GitHub</button>' +
     '<button type="button" class="btn sec" id="s-key">' + (src === 'own' ? 'Заменить свой ключ' : 'Вставить свой ключ') + '</button>' +
     '<button type="button" class="btn sec" id="s-repo">Другой репозиторий</button>';
-  $('#s-push').onclick = async () => { const b = $('#s-push'); b.disabled = true; b.textContent = 'Отправляю…'; const ok = await pushNow(true); toast(ok ? 'Отправлено ✓' : 'Не отправилось: ' + SY.err); renderSyncCard(); };
+  $('#s-push').onclick = async () => { const b = $('#s-push'); b.disabled = true; b.textContent = 'Отправляю…'; await checkInbox(true); const ok = await pushNow(true); toast(ok ? 'Отправлено ✓' : 'Не отправилось: ' + SY.err); renderSyncCard(); };
   $('#s-pull').onclick = pullFlow;
   $('#s-key').onclick = keySheet;
   $('#s-repo').onclick = repoSheet;
@@ -1797,7 +1868,7 @@ setInterval(() => {
   if (checkStopDay()) { if (!sheetOpen) render(); return; }
   if (!sheetOpen) refreshLive();
 }, 30000);
-if (tok()) schedulePush(SY.inited ? 20000 : 6000);
+if (tok()) { schedulePush(SY.inited ? 20000 : 6000); setTimeout(() => checkInbox(true), 1500); }
 if (navigator.storage && navigator.storage.persist) { navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }).catch(() => {}); }
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
