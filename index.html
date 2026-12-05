@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#8E2F3C">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Личный блокнот официанта: столы, заказы, меню. Данные хранятся только в телефоне.">
+<title>Блокнот официанта</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#F5F1EA; --card:#FFFFFF; --ink:#1F1B16; --muted:#7B7268; --line:#E7E0D6;
+  --accent:#8E2F3C; --accent-2:#A8414F; --accent-soft:#F5E6E8; --on-accent:#FFFFFF;
+  --drink:#E2D9CB; --drink-line:#CDBFAA; --danger:#B3261E; --ok:#2F7A57;
+  --r:16px; --shadow:0 1px 2px rgba(60,40,20,.06),0 6px 16px rgba(60,40,20,.06);
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;padding:0}
+input,textarea,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+.scr{flex:1;display:flex;flex-direction:column;min-height:0}
+.top{display:flex;align-items:center;gap:6px;padding:calc(8px + var(--safe-t)) 10px 6px 14px;min-height:60px}
+.top.back{padding-left:4px}
+.ttl{flex:1;min-width:0}
+.ttl h1{font-size:24px;line-height:1.15;margin:0;font-weight:760;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl .sub{color:var(--muted);font-size:14px;margin-top:1px}
+.icon-btn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--ink)}
+.icon-btn:active{background:rgba(60,40,20,.08)}
+.body{flex:1;overflow:auto;padding:4px 12px 20px;overscroll-behavior:contain}
+.nav{display:flex;border-top:1px solid var(--line);background:var(--card);padding-bottom:var(--safe-b);flex:none}
+.nav button{flex:1;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12.5px;color:var(--muted);font-weight:600}
+.nav button.on{color:var(--accent)}
+.nav button.on svg{stroke-width:2.3}
+.hint{color:var(--muted);font-size:14px;text-align:center;margin:16px 8px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow);margin:10px 0}
+.card h2{font-size:18px;margin:0 0 6px;letter-spacing:-.01em}
+.card p{margin:6px 0 12px;color:#4A433C}
+.muted{color:var(--muted)!important;font-size:14px}
+.btn{min-height:50px;border-radius:14px;padding:0 16px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:8px 0 0;text-align:center}
+.btn.pri{background:var(--accent);color:var(--on-accent)}
+.btn.pri:active{background:var(--accent-2)}
+.btn.pri:disabled{opacity:.45}
+.btn.sec{background:var(--bg);border:1px solid var(--line)}
+.btn.sec:active{background:var(--line)}
+.btn.dan{color:var(--danger);background:#FBEDEC}
+.row2{display:flex;gap:8px}
+.row2>.btn{flex:1}
+/* ---------- tables ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.tile{height:94px;border-radius:var(--r);background:var(--card);box-shadow:var(--shadow);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;text-align:center;padding:6px;transition:transform .08s}
+.tile .n{font-size:30px;font-weight:780;letter-spacing:-.02em;line-height:1.05;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .s{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile.busy{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tile.busy .s{color:rgba(255,255,255,.88);font-weight:600}
+.tile.busy .s2{font-size:12px;color:rgba(255,255,255,.7)}
+.tile.add{border:1.5px dashed var(--drink-line);background:transparent;box-shadow:none;color:var(--muted);font-weight:650;font-size:14px;gap:2px}
+.tile:active{transform:scale(.96)}
+.install{display:flex;align-items:center;gap:10px;background:var(--accent-soft);border:1px solid #EBCBD0;border-radius:14px;padding:6px 6px 6px 14px;margin:2px 0 12px}
+.install span{flex:1;font-size:14px;font-weight:600;color:var(--accent)}
+.install .btn{width:auto;min-height:44px;margin:0;padding:0 14px}
+/* ---------- order ---------- */
+.order-top .ttl h1{font-size:22px}
+.close-btn{height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--accent);color:var(--accent);font-weight:700;font-size:14.5px;flex:none;white-space:nowrap}
+.close-btn:active{background:var(--accent);color:#fff}
+.lines{flex:1;overflow:auto;padding:4px 10px 8px;overscroll-behavior:contain;min-height:0}
+.ln{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:6px 6px 6px 12px;margin-bottom:7px;border:1px solid var(--line);min-height:58px}
+.ln.drink{background:var(--drink);border-color:var(--drink-line)}
+.ln-main{flex:1;min-width:0;padding:4px 0}
+.ln-name{font-weight:620;font-size:16px;overflow-wrap:anywhere}
+.ln-name .q{color:var(--accent);font-weight:800;margin-right:3px}
+.ln-sub{font-size:13px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.ln-sub .cm{color:var(--ink);font-style:italic}
+.ln-sum{font-weight:680;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}
+.ln-plus{width:44px;height:44px;border-radius:12px;background:rgba(60,40,20,.06);display:grid;place-items:center;flex:none}
+.ln.drink .ln-plus{background:rgba(60,40,20,.09)}
+.ln-plus:active{background:var(--accent);color:#fff}
+.ln.flash{animation:flash 1.1s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
+.empty{text-align:center;color:var(--muted);padding:36px 18px 10px}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:6px}
+.empty .btn{max-width:260px;margin:14px auto 0}
+.foot{display:flex;align-items:baseline;gap:8px;padding:9px 16px;border-top:1px solid var(--line);background:var(--card);flex:none}
+.foot .tot{flex:1;font-size:15px;color:var(--muted)}
+.foot .tot b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums;margin-left:4px}
+.foot .cnt{font-size:14px;color:var(--muted)}
+.results{flex:0 1 auto;max-height:62%;overflow:auto;background:var(--card);border-top:1px solid var(--line);
+  box-shadow:0 -8px 18px rgba(60,40,20,.08);overscroll-behavior:contain}
+.res{display:flex;align-items:center;gap:6px;padding:5px 8px 5px 14px;border-bottom:1px solid var(--line);min-height:58px}
+.res.drink{background:var(--drink)}
+.res .nm{flex:1;min-width:0}
+.res .nm b{font-weight:600;display:block;overflow-wrap:anywhere;font-size:15.5px}
+.res .nm span{font-size:12.5px;color:var(--muted)}
+.qb{width:44px;height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:17px;flex:none}
+.res.drink .qb{background:rgba(255,255,255,.6)}
+.qb:active{background:var(--accent)!important;color:#fff}
+.res-own{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:6px 14px;text-align:left;color:var(--accent);font-weight:650}
+.res-own:active{background:var(--accent-soft)}
+.res-note{padding:14px;color:var(--muted);font-size:14px}
+.search{display:flex;align-items:center;gap:6px;padding:8px 8px calc(8px + var(--safe-b)) 10px;background:var(--card);border-top:1px solid var(--line);flex:none}
+.sbox{flex:1;position:relative;display:flex;align-items:center}
+.sbox svg{position:absolute;left:12px;color:var(--muted);pointer-events:none}
+.search input{width:100%;height:50px;border-radius:14px;border:1.5px solid var(--line);padding:0 12px 0 40px;background:var(--bg);outline:none;font-size:17px}
+.search input:focus{border-color:var(--accent);background:#fff}
+.search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+/* ---------- menu ---------- */
+.m-tools{display:flex;gap:8px;margin:2px 0 10px}
+.m-tools .btn{margin:0;min-height:46px;font-size:14.5px;padding:0 10px}
+.m-filter{width:100%;height:48px;border-radius:14px;border:1.5px solid var(--line);padding:0 14px;background:var(--card);outline:none;margin-bottom:10px}
+.m-filter:focus{border-color:var(--accent)}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;overflow:hidden}
+.sec.drink .sec-h{background:var(--drink)}
+.sec-h{display:flex;align-items:center;gap:6px;min-height:52px;padding:0 6px 0 0}
+.sec-open{flex:1;display:flex;align-items:center;gap:8px;min-height:52px;padding:0 0 0 12px;text-align:left;font-weight:680;min-width:0}
+.sec-open .ar{transition:transform .15s;color:var(--muted);flex:none}
+.sec.open .sec-open .ar{transform:rotate(90deg)}
+.sec-open .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-open .c{color:var(--muted);font-weight:500;font-size:14px;flex:none}
+.kind{min-height:44px;padding:0 12px;border-radius:22px;font-size:13px;font-weight:700;border:1.5px solid var(--line);color:var(--muted);background:var(--card);flex:none}
+.kind.on{background:#4A3B2C;border-color:#4A3B2C;color:#fff}
+.m-item{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:8px 14px;border-top:1px solid var(--line);text-align:left}
+.m-item:active{background:var(--bg)}
+.m-item .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.m-item .pr{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.m-item.drink{background:rgba(226,217,203,.45)}
+/* ---------- sheet & toast ---------- */
+#sheet-wrap{position:fixed;inset:0;z-index:50}
+#sheet-bg{position:absolute;inset:0;background:rgba(30,20,12,.4);animation:fade .15s}
+#sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;
+  padding:6px 16px calc(16px + var(--safe-b));box-shadow:0 -10px 30px rgba(0,0,0,.18);animation:up .2s ease-out;overscroll-behavior:contain}
+.grab{width:42px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 12px}
+.sh-t{font-size:20px;font-weight:760;margin:0 0 2px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.sh-s{color:var(--muted);font-size:14px;margin:0 0 10px}
+.lbtn{width:100%;text-align:left;min-height:54px;padding:0 14px;border-radius:14px;display:flex;align-items:center;gap:12px;font-weight:620;font-size:16px}
+.lbtn:active{background:var(--bg)}
+.lbtn.dan{color:var(--danger)}
+.lbtn .ic{width:28px;display:grid;place-items:center;color:var(--muted)}
+.lbtn.dan .ic{color:var(--danger)}
+.field{display:block;margin:12px 0}
+.field>span{display:block;font-size:13px;color:var(--muted);margin:0 0 5px 2px}
+.field input,.field textarea,.field select{width:100%;min-height:50px;border-radius:14px;border:1.5px solid var(--line);padding:10px 14px;background:var(--bg);outline:none}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent);background:#fff}
+.field textarea{min-height:170px;resize:vertical;font-size:14px;line-height:1.4}
+.parse{font-size:14px;color:var(--muted);margin:-4px 2px 6px;min-height:20px}
+.parse.ok{color:var(--ok);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.chip{min-height:44px;padding:0 15px;border-radius:22px;background:var(--bg);border:1px solid var(--line);font-size:15px}
+.chip:active,.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.stepper{display:flex;align-items:center;gap:10px;margin:10px 0}
+.stepper .lab{flex:1;color:var(--muted);font-size:15px}
+.stepper button{width:52px;height:52px;border-radius:14px;background:var(--bg);border:1px solid var(--line);font-size:26px;font-weight:600;display:grid;place-items:center}
+.stepper button:disabled{opacity:.35}
+.stepper output{min-width:44px;text-align:center;font-size:24px;font-weight:780;font-variant-numeric:tabular-nums}
+.toggle{display:flex;align-items:center;gap:12px;min-height:54px;padding:0 4px;width:100%;text-align:left;font-weight:620}
+.toggle .sw{width:50px;height:30px;border-radius:15px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.toggle .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.toggle.on .sw{background:var(--accent)}
+.toggle.on .sw::after{left:23px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin:8px 0}
+.tgrid button{min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:20px;font-weight:760}
+.tgrid button.busy{border-color:var(--accent);color:var(--accent)}
+.err{color:var(--danger);font-size:14px;margin:4px 2px;min-height:18px}
+#toast{position:fixed;left:10px;right:10px;top:calc(8px + var(--safe-t));z-index:70;background:#2B231D;color:#fff;border-radius:16px;
+  padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 26px rgba(0,0,0,.28);min-height:54px;animation:drop .18s ease-out}
+#toast .t{flex:1;font-size:15px}
+#toast button{min-height:44px;padding:0 14px;border-radius:12px;color:#FFD3DA;font-weight:760}
+#toast button:active{background:rgba(255,255,255,.12)}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@keyframes drop{from{transform:translateY(-12px);opacity:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet-wrap" hidden><div id="sheet-bg"></div><div id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" hidden role="status"></div>
+<input type="file" id="file-menu" accept=".txt,text/plain" hidden>
+<input type="file" id="file-backup" accept=".json,application/json" hidden>
+<script>
+'use strict';
+/* Блокнот официанта · шаг 1
+   Все данные (меню, столы, заказы, закрытые счета) живут только в localStorage этого телефона.
+   В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
+
+const KEY = 'bloknot-v1', VERSION = 1, APP = 'bloknot', BUILD = '1.0';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let SEQ = 0;
+const uid = () => Date.now().toString(36) + (SEQ++).toString(36) + Math.random().toString(36).slice(2, 6);
+const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е');
+const words = s => norm(s).split(/[^a-zа-я0-9*]+/).filter(Boolean);
+const money = n => n == null ? '—' : Math.round(n).toLocaleString('ru-RU') + ' ₽';
+const vib = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const p2 = n => String(n).padStart(2, '0');
+const hm = ts => { const d = new Date(ts); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const MONTHS = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+const dayTime = ts => { const d = new Date(ts); return d.getDate() + ' ' + MONTHS[d.getMonth()] + ', ' + hm(ts); };
+const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c); };
+
+/* Разделы с напитками узнаются по словам в названии; в «Меню» это можно переключить вручную. */
+const DRINK_RE = /(^|[^а-яa-z])(вин[оа]|виск|водк|вод[аы]|чач|конья|пив|алкогол|напит|сок|чай|кофе|лимонад|морс|компот|коктейл|настойк|шампан|игрист|ликер|глинтвейн)/;
+const isDrinkName = s => DRINK_RE.test(norm(s));
+
+const ICON = {
+  back: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.54V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.54-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.54V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.54 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.54 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.54 1z"/></svg>',
+  tables: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  x: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>',
+  split: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="7" height="12" rx="2"/><rect x="14" y="6" width="7" height="12" rx="2"/></svg>',
+  merge: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M12 9v6"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  file: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  paste: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></svg>'
+};
+
+/* ================= Данные ================= */
+function defState() {
+  return {
+    v: VERSION,
+    tables: ['0','1','2','3','4','5','6','7','8'].map(n => ({ id: uid(), name: n, order: null })),
+    menu: { sections: [], items: [] },
+    history: [],
+    recent: [],
+    lastBackup: null,
+    created: Date.now()
+  };
+}
+function migrate(s) {
+  if (!s || typeof s !== 'object') return defState();
+  if (!Array.isArray(s.tables)) s.tables = defState().tables;
+  s.tables.forEach(t => { if (!t.id) t.id = uid(); if (t.order && !Array.isArray(t.order.lines)) t.order = null; });
+  if (!s.menu || typeof s.menu !== 'object') s.menu = { sections: [], items: [] };
+  if (!Array.isArray(s.menu.sections)) s.menu.sections = [];
+  if (!Array.isArray(s.menu.items)) s.menu.items = [];
+  if (!Array.isArray(s.history)) s.history = [];
+  if (!Array.isArray(s.recent)) s.recent = [];
+  if (s.lastBackup === undefined) s.lastBackup = null;
+  s.v = VERSION;
+  return s;
+}
+function load() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    if (!raw) return defState();
+    return migrate(JSON.parse(raw));
+  } catch (e) {
+    try { if (raw) localStorage.setItem(KEY + '-broken-' + Date.now(), raw); } catch (_) {}
+    return defState();
+  }
+}
+let S = load();
+let saveT = null, saveWarned = false;
+function save(now) {
+  clearTimeout(saveT);
+  const f = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch (e) { if (!saveWarned) { saveWarned = true; toast('Не получилось сохранить: память браузера заполнена. Сохрани копию в «Данные».'); } }
+  };
+  if (now) f(); else saveT = setTimeout(f, 120);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(true); });
+window.addEventListener('pagehide', () => save(true));
+
+const total = lines => lines.reduce((a, l) => a + (l.price != null ? l.price * l.qty : 0), 0);
+const hasPrices = lines => lines.some(l => l.price != null);
+const busyT = t => !!(t.order && t.order.lines.length);
+const secById = id => S.menu.sections.find(s => s.id === id);
+const itemDrink = it => { const s = secById(it.sec); return it.drink != null ? !!it.drink : !!(s && s.drink); };
+
+/* ---------- поиск ---------- */
+let IDX = [];
+const coll = new Intl.Collator('ru');
+function buildIdx() {
+  const secs = new Map(S.menu.sections.map((s, i) => [s.id, { s, i, w: words(s.name) }]));
+  IDX = S.menu.items.map((it, k) => {
+    const sec = secs.get(it.sec);
+    return { it, k, w: words(it.name), sw: sec ? sec.w : [], si: sec ? sec.i : 999, sname: sec ? sec.s.name : '', drink: itemDrink(it), key: norm(it.name) };
+  });
+}
+function search(q) {
+  const qt = words(q);
+  if (!qt.length) return [];
+  const out = [];
+  for (const e of IDX) {
+    let nameAll = true, ok = true;
+    for (const t of qt) {
+      if (e.w.some(w => w.startsWith(t))) continue;
+      nameAll = false;
+      if (e.sw.some(w => w.startsWith(t))) continue;
+      ok = false; break;
+    }
+    if (!ok) continue;
+    const rank = nameAll ? (e.w.length && e.w[0].startsWith(qt[0]) ? 0 : 1) : 2;
+    out.push({ e, rank });
+  }
+  out.sort((a, b) => a.rank - b.rank || (a.rank < 2 ? coll.compare(a.e.key, b.e.key) : (a.e.si - b.e.si || a.e.k - b.e.k)));
+  return out.slice(0, 80).map(x => x.e);
+}
+
+/* ---------- импорт меню из текста ---------- */
+function parseMenu(text) {
+  const secs = [], items = [];
+  let cur = null;
+  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+    const s = raw.replace(/ /g, ' ').trim();
+    if (!s) continue;
+    if (s.startsWith('#')) {
+      const name = s.replace(/^#+\s*/, '').trim();
+      if (name) { cur = { name, drink: isDrinkName(name) }; secs.push(cur); }
+      continue;
+    }
+    let name = s, price = null, m;
+    m = s.match(/^(.*?)\s*[—–\-:;|\t]+\s*(\d[\d ]*(?:[.,]\d{1,2})?)\s*(?:₽|р\.?|руб\.?|rub)?\s*$/i);
+    if (m && m[1].trim()) { name = m[1].trim(); price = parseFloat(m[2].replace(/ /g, '').replace(',', '.')); }
+    else {
+      m = s.match(/^(.*\S)\s+(\d{2,6})\s*(?:₽|р\.?|руб\.?)?$/i);
+      if (m) { name = m[1].trim(); price = +m[2]; }
+    }
+    if (!cur) { cur = { name: 'Без раздела', drink: false }; secs.push(cur); }
+    items.push({ name, price: Number.isFinite(price) ? price : null, sec: cur });
+  }
+  return { secs: secs.filter(sc => items.some(i => i.sec === sc)), items };
+}
+function applyMenu(parsed, mode) {
+  if (mode === 'replace') S.menu = { sections: [], items: [] };
+  const secByName = new Map(S.menu.sections.map(s => [norm(s.name), s]));
+  const secId = new Map();
+  for (const ps of parsed.secs) {
+    let s = secByName.get(norm(ps.name));
+    if (!s) { s = { id: uid(), name: ps.name, drink: ps.drink }; S.menu.sections.push(s); secByName.set(norm(ps.name), s); }
+    secId.set(ps, s.id);
+  }
+  const byName = new Map(S.menu.items.map(it => [norm(it.name), it]));
+  let added = 0, updated = 0;
+  for (const pi of parsed.items) {
+    const sid = secId.get(pi.sec);
+    const ex = byName.get(norm(pi.name));
+    if (ex) { ex.price = pi.price; ex.sec = sid; updated++; }
+    else { const it = { id: uid(), name: pi.name, price: pi.price, sec: sid }; S.menu.items.push(it); byName.set(norm(pi.name), it); added++; }
+  }
+  save(); buildIdx();
+  return { added, updated };
+}
+
+/* ================= Навигация, шторки, уведомления ================= */
+const app = $('#app');
+let sheetOpen = false, ignorePop = false, onSheetClose = null, popWaiters = [];
+function nav(h) { history.pushState({ d: (history.state && history.state.d || 0) + 1 }, '', h); render(); }
+function goBack() { history.back(); }
+window.addEventListener('popstate', () => {
+  if (ignorePop) { ignorePop = false; const w = popWaiters; popWaiters = []; w.forEach(f => f()); return; }
+  if (sheetOpen) { closeSheet(true); return; }
+  render();
+});
+function render() {
+  const h = location.hash || '#tables';
+  if (h.startsWith('#order/')) renderOrder(decodeURIComponent(h.slice(7)));
+  else if (h === '#menu') renderMenu();
+  else if (h === '#settings') renderSettings();
+  else renderTables();
+}
+function openSheet(html, mount, onClose) {
+  if (sheetOpen) closeSheetSilently();
+  const sh = $('#sheet');
+  sh.innerHTML = '<div class="grab"></div>' + html;
+  $('#sheet-wrap').hidden = false;
+  sh.scrollTop = 0;
+  sheetOpen = true; onSheetClose = onClose || null; downInSheet = false;
+  history.pushState({ sheet: 1, d: (history.state && history.state.d || 0) + 1 }, '');
+  if (mount) mount(sh);
+}
+function closeSheetSilently() {      // замена одной шторки на другую без лишнего шага «назад»
+  sheetOpen = false; $('#sheet-wrap').hidden = true;
+  const cb = onSheetClose; onSheetClose = null; if (cb) cb();
+  history.replaceState({ d: Math.max(0, (history.state && history.state.d || 1) - 1) }, '');
+}
+function closeSheet(fromPop) {
+  return new Promise(res => {
+    if (!sheetOpen) { res(); return; }
+    sheetOpen = false; $('#sheet-wrap').hidden = true;
+    const cb = onSheetClose; onSheetClose = null;
+    if (!fromPop) { ignorePop = true; popWaiters.push(res); history.back(); } else res();
+    if (cb) cb();
+  });
+}
+$('#sheet-bg').addEventListener('click', () => closeSheet());
+/* шторка, открытая долгим нажатием, не должна ловить «хвост» того же нажатия */
+let downInSheet = false;
+$('#sheet-wrap').addEventListener('pointerdown', () => { downInSheet = true; }, true);
+$('#sheet-wrap').addEventListener('click', e => { if (!downInSheet) { e.stopPropagation(); e.preventDefault(); } downInSheet = false; }, true);
+
+let toastT = null;
+function toast(text, action, fn, ms) {
+  const el = $('#toast');
+  el.innerHTML = '<span class="t">' + esc(text) + '</span>' + (action ? '<button type="button">' + esc(action) + '</button>' : '');
+  el.hidden = false;
+  el.style.pointerEvents = action ? 'auto' : 'none';   // подсказка без кнопки не мешает нажимать то, что под ней
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  if (action) el.querySelector('button').onclick = () => { hideToast(); fn(); };
+  clearTimeout(toastT);
+  toastT = setTimeout(hideToast, ms || (action ? 5000 : 2200));
+}
+function hideToast() { clearTimeout(toastT); $('#toast').hidden = true; }
+
+/* долгое нажатие и обычный тап на одном элементе.
+   Тап обрабатывается на click (последнее событие жеста), чтобы новый экран не поймал «призрачный» клик. */
+function pressable(el, onTap, onLong) {
+  let t = null, sx = 0, sy = 0, fired = false;
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button > 0) return;
+    fired = false; sx = e.clientX; sy = e.clientY;
+    clearTimeout(t);
+    t = setTimeout(() => { t = null; fired = true; vib(18); onLong(); }, 480);
+  });
+  el.addEventListener('pointermove', e => { if (t && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) { clearTimeout(t); t = null; } });
+  el.addEventListener('pointerup', () => { clearTimeout(t); t = null; });
+  el.addEventListener('pointercancel', () => { clearTimeout(t); t = null; });
+  el.addEventListener('click', e => { if (fired) { fired = false; e.preventDefault(); return; } onTap(); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+function navBar(on) {
+  return '<nav class="nav">' +
+    '<button type="button" data-go="tables" class="' + (on === 'tables' ? 'on' : '') + '">' + ICON.tables + 'Столы</button>' +
+    '<button type="button" data-go="menu" class="' + (on === 'menu' ? 'on' : '') + '">' + ICON.menu + 'Меню</button>' +
+    '</nav>';
+}
+function bindNav(on) {
+  $$('.nav [data-go]').forEach(b => b.onclick = () => {
+    const go = b.dataset.go;
+    if (go === on) return;
+    if (go === 'menu') nav('#menu');
+    else if (history.state && history.state.d > 0) goBack();
+    else { history.replaceState({ d: 0 }, '', '#tables'); render(); }
+  });
+}
+
+/* ================= Экран «Столы» ================= */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if ((location.hash || '#tables') === '#tables' && !sheetOpen) renderTables(); });
+window.addEventListener('appinstalled', () => { installEvt = null; });
+
+function tileHTML(t) {
+  const L = t.order ? t.order.lines : [];
+  if (!L.length) return '<div class="tile" data-t="' + t.id + '" role="button" tabindex="0"><div class="n">' + esc(t.name) + '</div><div class="s">свободен</div></div>';
+  const n = L.length;
+  const info = hasPrices(L) ? money(total(L)) : n + ' ' + plural(n, 'позиция', 'позиции', 'позиций');
+  return '<div class="tile busy" data-t="' + t.id + '" role="button" tabindex="0"><div class="n">' + esc(t.name) + '</div><div class="s">' + info + '</div>' +
+    (hasPrices(L) ? '<div class="s2">' + n + ' поз.</div>' : '') + '</div>';
+}
+function renderTables() {
+  const busy = S.tables.filter(busyT);
+  const sum = busy.reduce((a, t) => a + total(t.order.lines), 0);
+  const sub = busy.length ? 'Занято ' + busy.length + (sum ? ' · ' + money(sum) : '') : 'Все столы свободны';
+  app.innerHTML = '<div class="scr">' +
+    '<div class="top"><div class="ttl"><h1>Столы</h1><div class="sub">' + sub + '</div></div>' +
+    '<button type="button" class="icon-btn" id="t-set" aria-label="Данные и копия">' + ICON.gear + '</button></div>' +
+    '<div class="body">' +
+    (installEvt ? '<div class="install"><span>Поставить «Блокнот» на главный экран</span><button type="button" class="btn pri" id="t-inst">Установить</button></div>' : '') +
+    '<div class="grid" id="t-grid">' + S.tables.map(tileHTML).join('') +
+    '<button type="button" class="tile add" id="t-add">' + ICON.plus + '<span>Стол</span></button></div>' +
+    (!S.menu.items.length ? '<div class="card" style="margin-top:16px"><h2>Меню пока пустое</h2><p>Открой вкладку «Меню» и вставь список блюд с ценами — тогда в заказе заработает поиск.</p><button type="button" class="btn pri" id="t-tomenu">Открыть меню</button></div>' : '') +
+    '<p class="hint">Долгое нажатие на стол — переименовать, разделить, объединить.</p>' +
+    '</div>' + navBar('tables') + '</div>';
+  $$('#t-grid .tile[data-t]').forEach(el => {
+    const id = el.dataset.t;
+    pressable(el, () => nav('#order/' + id), () => tableSheet(id));
+  });
+  $('#t-add').onclick = addTableSheet;
+  $('#t-set').onclick = () => nav('#settings');
+  if ($('#t-tomenu')) $('#t-tomenu').onclick = () => nav('#menu');
+  if ($('#t-inst')) $('#t-inst').onclick = async () => { const e = installEvt; installEvt = null; renderTables(); try { await e.prompt(); } catch (_) {} };
+  bindNav('tables');
+}
+
+function tablesSnapshot() { return JSON.stringify(S.tables); }
+function undoTables(snap, label) { toast(label, 'Вернуть', () => { S.tables = JSON.parse(snap); save(); render(); }); }
+
+function nextTableName() {
+  const nums = S.tables.map(t => /^\d+$/.test(t.name) ? +t.name : -1);
+  let n = Math.max(-1, ...nums) + 1;
+  while (S.tables.some(t => t.name === String(n))) n++;
+  return String(n);
+}
+function nameSheet(title, value, okText, onOk) {
+  openSheet('<div class="sh-t">' + esc(title) + '</div>' +
+    '<label class="field"><span>Название стола</span><input id="nm-in" value="' + esc(value) + '" maxlength="24" autocomplete="off" enterkeyhint="done"></label>' +
+    '<div class="err" id="nm-err"></div>' +
+    '<button type="button" class="btn pri" id="nm-ok">' + esc(okText) + '</button>', sh => {
+      const inp = $('#nm-in', sh);
+      setTimeout(() => { inp.focus(); inp.select(); }, 60);
+      const ok = () => { const v = inp.value.trim(); const r = onOk(v); if (r) { $('#nm-err', sh).textContent = r; return; } closeSheet().then(render); };
+      $('#nm-ok', sh).onclick = ok;
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    });
+}
+function addTableSheet() {
+  nameSheet('Новый стол', nextTableName(), 'Добавить', v => {
+    if (!v) return 'Впиши название';
+    if (S.tables.some(t => norm(t.name) === norm(v))) return 'Стол «' + v + '» уже есть';
+    S.tables.push({ id: uid(), name: v, order: null }); save(); return null;
+  });
+}
+function splitNames(t) {
+  const m = t.name.match(/^(.*)\.(\d+)$/);
+  if (!m) return { self: t.name + '.1', add: t.name + '.2' };
+  const base = m[1];
+  let mx = 0;
+  S.tables.forEach(x => { const mm = x.name.match(/^(.*)\.(\d+)$/); if (mm && mm[1] === base) mx = Math.max(mx, +mm[2]); });
+  let k = mx + 1; while (S.tables.some(x => x.name === base + '.' + k)) k++;
+  return { self: t.name, add: base + '.' + k };
+}
+function tableSheet(id) {
+  const t = S.tables.find(x => x.id === id); if (!t) return;
+  const sp = splitNames(t);
+  const others = S.tables.filter(x => x.id !== id);
+  openSheet('<div class="sh-t">Стол ' + esc(t.name) + '</div>' +
+    '<div class="sh-s">' + (busyT(t) ? 'Открыт с ' + hm(t.order.opened) + ' · ' + money(total(t.order.lines)) : 'Свободен') + '</div>' +
+    '<button type="button" class="lbtn" data-a="ren"><span class="ic">' + ICON.edit + '</span>Переименовать</button>' +
+    '<button type="button" class="lbtn" data-a="split"><span class="ic">' + ICON.split + '</span>Разделить: ' + esc(sp.self) + ' и ' + esc(sp.add) + '</button>' +
+    (others.length ? '<button type="button" class="lbtn" data-a="merge"><span class="ic">' + ICON.merge + '</span>Объединить с другим столом</button>' : '') +
+    '<button type="button" class="lbtn dan" data-a="del"><span class="ic">' + ICON.trash + '</span>Удалить стол</button>', sh => {
+      $$('[data-a]', sh).forEach(b => b.onclick = () => {
+        const a = b.dataset.a;
+        if (a === 'ren') {
+          nameSheet('Переименовать стол ' + t.name, t.name, 'Сохранить', v => {
+            if (!v) return 'Впиши название';
+            if (S.tables.some(x => x.id !== t.id && norm(x.name) === norm(v))) return 'Стол «' + v + '» уже есть';
+            t.name = v; save(); return null;
+          });
+        } else if (a === 'split') {
+          const snap = tablesSnapshot();
+          t.name = sp.self;
+          S.tables.splice(S.tables.indexOf(t) + 1, 0, { id: uid(), name: sp.add, order: null });
+          save();
+          closeSheet().then(() => { render(); undoTables(snap, 'Разделил: ' + sp.self + ' и ' + sp.add); });
+        } else if (a === 'merge') {
+          mergeSheet(t);
+        } else if (a === 'del') {
+          if (busyT(t)) { toast('На столе открыт заказ — сначала закрой счёт'); return; }
+          const snap = tablesSnapshot();
+          S.tables.splice(S.tables.indexOf(t), 1); save();
+          closeSheet().then(() => { render(); undoTables(snap, 'Стол ' + t.name + ' удалён'); });
+        }
+      });
+    });
+}
+function mergedName(a, b) {
+  const ma = a.name.match(/^(.*)\.(\d+)$/), mb = b.name.match(/^(.*)\.(\d+)$/);
+  if (ma && mb && ma[1] === mb[1]) {
+    const base = ma[1];
+    const rest = S.tables.some(x => x !== a && x !== b && x.name.startsWith(base + '.'));
+    if (!rest && !S.tables.some(x => x.name === base)) return base;
+  }
+  return a.name + '+' + b.name;
+}
+function mergeSheet(t) {
+  const others = S.tables.filter(x => x.id !== t.id);
+  openSheet('<div class="sh-t">Объединить стол ' + esc(t.name) + ' с…</div>' +
+    '<div class="sh-s">Заказы обоих столов сложатся в один.</div>' +
+    '<div class="tgrid">' + others.map(x => '<button type="button" data-id="' + x.id + '" class="' + (busyT(x) ? 'busy' : '') + '">' + esc(x.name) + '</button>').join('') + '</div>', sh => {
+      $$('.tgrid button', sh).forEach(b => b.onclick = () => {
+        const o = S.tables.find(x => x.id === b.dataset.id); if (!o) return;
+        const snap = tablesSnapshot();
+        const name = mergedName(t, o);
+        if (o.order && o.order.lines.length) {
+          if (!t.order) t.order = { opened: o.order.opened, lines: [] };
+          t.order.opened = Math.min(t.order.opened, o.order.opened);
+          t.order.lines.push(...o.order.lines);
+        }
+        t.name = name;
+        S.tables.splice(S.tables.indexOf(o), 1);
+        save();
+        closeSheet().then(() => { render(); undoTables(snap, 'Объединил в стол ' + name); });
+      });
+    });
+}
+
+/* ================= Экран заказа ================= */
+let CUR = null, RES = [];
+function renderOrder(tid) {
+  const t = S.tables.find(x => x.id === tid);
+  if (!t) { history.replaceState({ d: 0 }, '', '#tables'); renderTables(); return; }
+  CUR = t;
+  app.innerHTML = '<div class="scr order">' +
+    '<div class="top back order-top"><button type="button" class="icon-btn" id="o-back" aria-label="Назад к столам">' + ICON.back + '</button>' +
+    '<div class="ttl"><h1>Стол ' + esc(t.name) + '</h1><div class="sub" id="o-sub"></div></div>' +
+    '<button type="button" class="close-btn" id="o-close">Закрыть счёт</button></div>' +
+    '<div class="lines" id="o-lines"></div>' +
+    '<div class="foot" id="o-foot"></div>' +
+    '<div class="results" id="o-res" hidden></div>' +
+    '<div class="search"><div class="sbox">' + ICON.search +
+    '<input id="o-q" type="search" placeholder="Блюдо или раздел…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Поиск по меню"></div>' +
+    '<button type="button" class="icon-btn" id="o-x" aria-label="Очистить" hidden>' + ICON.x + '</button></div>' +
+    '</div>';
+  $('#o-back').onclick = goBack;
+  $('#o-close').onclick = () => closeCheckFlow(t);
+  const q = $('#o-q');
+  q.addEventListener('input', renderResults);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); } });
+  q.addEventListener('blur', () => setTimeout(() => { if (!q.value.trim() && !sheetOpen) hideResults(); }, 150));
+  $('#o-x').addEventListener('mousedown', e => e.preventDefault());
+  $('#o-x').onclick = () => { q.value = ''; renderResults(); q.focus(); };
+  const res = $('#o-res');
+  res.addEventListener('mousedown', e => { if (e.target.closest('.qb')) e.preventDefault(); });   // не прятать клавиатуру
+  res.addEventListener('click', onResultClick);
+  const lines = $('#o-lines');
+  lines.addEventListener('click', onLineClick);
+  renderLines();
+  if (!busyT(t)) setTimeout(() => { if (CUR === t && !sheetOpen) q.focus(); }, 80);
+}
+function renderLines(flashId) {
+  const t = CUR; if (!t) return;
+  const L = t.order ? t.order.lines : [];
+  const box = $('#o-lines');
+  if (!box) return;
+  if (!L.length) {
+    box.innerHTML = '<div class="empty"><b>Заказ пустой</b>' +
+      (S.menu.items.length ? 'Набери внизу первые буквы блюда или раздела — например, «чай» или «суп».' : 'Меню пока пустое: вставь его во вкладке «Меню». А пока можно добавить свою позицию через поиск внизу.') +
+      (S.menu.items.length ? '' : '<button type="button" class="btn sec" id="o-tomenu">Открыть меню</button>') + '</div>';
+    if ($('#o-tomenu')) $('#o-tomenu').onclick = () => { history.replaceState({ d: 1 }, '', '#menu'); render(); };
+  } else {
+    box.innerHTML = L.map(l => '<div class="ln' + (l.drink ? ' drink' : '') + (l.id === flashId ? ' flash' : '') + '" data-id="' + l.id + '">' +
+      '<div class="ln-main"><div class="ln-name"><span class="q">' + l.qty + '×</span> ' + esc(l.name) + '</div>' +
+      '<div class="ln-sub">' + (l.price != null ? 'по ' + money(l.price) : 'без цены') + (l.cm ? ' · <span class="cm">' + esc(l.cm) + '</span>' : '') + '</div></div>' +
+      '<div class="ln-sum">' + (l.price != null ? money(l.price * l.qty) : '') + '</div>' +
+      '<button type="button" class="ln-plus" data-plus="' + l.id + '" aria-label="Ещё одну">' + ICON.plus + '</button></div>').join('');
+    if (flashId) { const el = box.querySelector('[data-id="' + flashId + '"]'); if (el) el.scrollIntoView({ block: 'nearest' }); }
+  }
+  const foot = $('#o-foot');
+  const n = L.length;
+  foot.innerHTML = n ? '<div class="tot">Итого' + (hasPrices(L) ? '<b>' + money(total(L)) + '</b>' : '') + '</div><div class="cnt">' + n + ' ' + plural(n, 'позиция', 'позиции', 'позиций') + '</div>' : '';
+  foot.hidden = !n || !$('#o-res').hidden;
+  $('#o-close').hidden = !n;
+  $('#o-sub').textContent = t.order && n ? 'с ' + hm(t.order.opened) : '';
+}
+function hideResults() { const r = $('#o-res'); if (r) { r.hidden = true; r.innerHTML = ''; } const f = $('#o-foot'); if (f && CUR && CUR.order && CUR.order.lines.length) f.hidden = false; }
+function renderResults() {
+  const q = $('#o-q'); if (!q) return;
+  const text = q.value.trim();
+  $('#o-x').hidden = !q.value;
+  const box = $('#o-res');
+  if (!text) { RES = []; hideResults(); return; }
+  RES = search(text);
+  let html = '';
+  if (!S.menu.items.length) html += '<div class="res-note">Меню пустое — его можно вставить во вкладке «Меню».</div>';
+  else if (!RES.length) html += '<div class="res-note">В меню нет «' + esc(text) + '».</div>';
+  html += RES.map((e, i) => '<div class="res' + (e.drink ? ' drink' : '') + '" data-i="' + i + '"><div class="nm"><b>' + esc(e.it.name) + '</b><span>' +
+    (e.it.price != null ? money(e.it.price) : 'без цены') + (e.sname ? ' · ' + esc(e.sname) : '') + '</span></div>' +
+    '<button type="button" class="qb" data-q="1" aria-label="Добавить 1">1</button><button type="button" class="qb" data-q="2" aria-label="Добавить 2">2</button><button type="button" class="qb" data-q="3" aria-label="Добавить 3">3</button></div>').join('');
+  html += '<button type="button" class="res-own" id="o-own">' + ICON.plus + '<span>Своя позиция: «' + esc(text) + '»</span></button>';
+  box.innerHTML = html;
+  box.hidden = false; box.scrollTop = 0;
+  $('#o-foot').hidden = true;
+}
+function onResultClick(ev) {
+  const own = ev.target.closest('#o-own');
+  if (own) { ownItemSheet($('#o-q').value.trim()); return; }
+  const b = ev.target.closest('.qb'); if (!b) return;
+  const row = b.closest('.res'); const e = RES[+row.dataset.i]; if (!e) return;
+  const qty = +b.dataset.q;
+  const line = addLine(CUR, { item: e.it.id, name: e.it.name, price: e.it.price, drink: e.drink }, qty);
+  vib(10);
+  const q = $('#o-q'); q.value = ''; RES = []; hideResults(); $('#o-x').hidden = true;
+  q.focus();
+  renderLines(line.id);
+  toast('＋' + qty + ' ' + e.it.name, null, null, 1300);
+}
+function addLine(t, src, qty) {
+  if (!t.order || !t.order.lines.length) t.order = { opened: Date.now(), lines: [] };
+  const L = t.order.lines;
+  let line = src.item ? L.find(l => l.item === src.item && !l.cm) : null;
+  if (line) line.qty += qty;
+  else { line = { id: uid(), item: src.item || null, name: src.name, price: src.price ?? null, qty, drink: !!src.drink, cm: '', at: Date.now() }; L.push(line); }
+  save();
+  return line;
+}
+function onLineClick(ev) {
+  const plus = ev.target.closest('[data-plus]');
+  const row = ev.target.closest('.ln');
+  if (!row || !CUR || !CUR.order) return;
+  const l = CUR.order.lines.find(x => x.id === row.dataset.id); if (!l) return;
+  if (plus) { l.qty++; save(); vib(8); renderLines(l.id); return; }
+  lineSheet(l);
+}
+function pushRecent(cm) {
+  cm = cm.trim(); if (!cm) return;
+  S.recent = [cm, ...S.recent.filter(x => norm(x) !== norm(cm))].slice(0, 12);
+}
+function lineSheet(l) {
+  const t = CUR;
+  const chips = () => S.recent.length ? '<div class="chips" id="ls-chips">' + S.recent.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '';
+  openSheet('<div class="sh-t">' + esc(l.name) + '</div>' +
+    '<div class="sh-s">' + (l.price != null ? money(l.price) + ' за штуку' : 'без цены') + '</div>' +
+    '<div class="stepper"><span class="lab">Количество</span><button type="button" id="ls-m" aria-label="Меньше">−</button><output id="ls-q">' + l.qty + '</output><button type="button" id="ls-p" aria-label="Больше">+</button></div>' +
+    '<label class="field"><span>Комментарий — вкус, «без лука», что угодно</span><input id="ls-cm" value="' + esc(l.cm) + '" maxlength="80" autocomplete="off" enterkeyhint="done"></label>' +
+    chips() +
+    '<button type="button" class="btn pri" id="ls-ok">Готово</button>' +
+    '<button type="button" class="btn dan" id="ls-del">Удалить из заказа</button>', sh => {
+      const qo = $('#ls-q', sh), m = $('#ls-m', sh);
+      const upd = () => { qo.textContent = l.qty; m.disabled = l.qty <= 1; };
+      upd();
+      m.onclick = () => { if (l.qty > 1) { l.qty--; save(); upd(); renderLines(); } };
+      $('#ls-p', sh).onclick = () => { l.qty++; save(); upd(); renderLines(); };
+      const cm = $('#ls-cm', sh);
+      cm.oninput = () => { l.cm = cm.value; save(); };
+      cm.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); closeSheet(); } };
+      $$('.chip', sh).forEach(c => c.onclick = () => { cm.value = c.dataset.c; l.cm = cm.value; save(); $$('.chip', sh).forEach(x => x.classList.toggle('on', x === c)); });
+      $('#ls-ok', sh).onclick = () => closeSheet();
+      $('#ls-del', sh).onclick = () => {
+        const L = t.order.lines, i = L.indexOf(l), opened = t.order.opened;
+        if (i >= 0) L.splice(i, 1);
+        if (!L.length) t.order = null;
+        save();
+        closeSheet().then(() => {
+          renderLines();
+          toast('Удалено: ' + l.name, 'Вернуть', () => {
+            if (!t.order) t.order = { opened, lines: [] };
+            t.order.lines.splice(Math.min(i, t.order.lines.length), 0, l); save();
+            if (CUR === t && $('#o-lines')) renderLines(l.id);
+          });
+        });
+      };
+    }, () => { l.cm = (l.cm || '').trim(); if (l.cm) pushRecent(l.cm); save(); if (CUR === t && $('#o-lines')) renderLines(); });
+}
+function ownItemSheet(text) {
+  const name0 = text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+  let drink = isDrinkName(name0), qty = 1;
+  openSheet('<div class="sh-t">Своя позиция</div><div class="sh-s">Её нет в меню — добавится только в этот заказ.</div>' +
+    '<label class="field"><span>Название</span><input id="ow-n" value="' + esc(name0) + '" maxlength="80" autocomplete="off"></label>' +
+    '<label class="field"><span>Цена, ₽ (можно оставить пустой)</span><input id="ow-p" inputmode="decimal" autocomplete="off" placeholder="—"></label>' +
+    '<button type="button" class="toggle' + (drink ? ' on' : '') + '" id="ow-d"><span class="sw"></span>Напиток — выделить тёмным фоном</button>' +
+    '<div class="stepper"><span class="lab">Количество</span><button type="button" id="ow-m" aria-label="Меньше">−</button><output id="ow-q">1</output><button type="button" id="ow-pl" aria-label="Больше">+</button></div>' +
+    '<div class="err" id="ow-err"></div>' +
+    '<button type="button" class="btn pri" id="ow-ok">Добавить в заказ</button>', sh => {
+      const n = $('#ow-n', sh), p = $('#ow-p', sh), d = $('#ow-d', sh), qo = $('#ow-q', sh), m = $('#ow-m', sh);
+      const upd = () => { qo.textContent = qty; m.disabled = qty <= 1; };
+      upd();
+      m.onclick = () => { if (qty > 1) { qty--; upd(); } };
+      $('#ow-pl', sh).onclick = () => { qty++; upd(); };
+      d.onclick = () => { drink = !drink; d.classList.toggle('on', drink); };
+      setTimeout(() => p.focus(), 80);
+      $('#ow-ok', sh).onclick = () => {
+        const nm = n.value.trim();
+        if (!nm) { $('#ow-err', sh).textContent = 'Впиши название'; return; }
+        const pr = p.value.trim() ? parseFloat(p.value.replace(/\s/g, '').replace(',', '.')) : null;
+        if (p.value.trim() && !(pr >= 0)) { $('#ow-err', sh).textContent = 'Цена — только число'; return; }
+        const line = addLine(CUR, { item: null, name: nm, price: pr, drink }, qty);
+        closeSheet().then(() => {
+          const q = $('#o-q'); if (q) { q.value = ''; RES = []; hideResults(); $('#o-x').hidden = true; }
+          renderLines(line.id);
+          toast('＋' + qty + ' ' + nm, null, null, 1300);
+        });
+      };
+    });
+}
+function closeCheckFlow(t) {
+  if (!busyT(t)) return;
+  const o = t.order;
+  const rec = { id: uid(), table: t.name, tableId: t.id, opened: o.opened, closed: Date.now(), lines: o.lines, total: total(o.lines) };
+  S.history.unshift(rec);
+  t.order = null;
+  save();
+  goBack();
+  toast('Стол ' + t.name + ' закрыт' + (rec.total ? ' · ' + money(rec.total) : ''), 'Вернуть', () => {
+    const i = S.history.findIndex(h => h.id === rec.id); if (i >= 0) S.history.splice(i, 1);
+    let tt = S.tables.find(x => x.id === rec.tableId) || S.tables.find(x => x.name === rec.table);
+    if (!tt) { tt = { id: rec.tableId || uid(), name: rec.table, order: null }; S.tables.push(tt); }
+    if (tt.order && tt.order.lines.length) tt.order.lines.push(...rec.lines);
+    else tt.order = { opened: rec.opened, lines: rec.lines };
+    save(); render();
+  });
+}
+
+/* ================= Экран «Меню» ================= */
+const OPEN = new Set();
+let MF = '';
+function renderMenu() {
+  const n = S.menu.items.length;
+  app.innerHTML = '<div class="scr">' +
+    '<div class="top"><div class="ttl"><h1>Меню</h1><div class="sub">' + (n ? n + ' ' + plural(n, 'позиция', 'позиции', 'позиций') + ' · ' + S.menu.sections.length + ' ' + plural(S.menu.sections.length, 'раздел', 'раздела', 'разделов') : 'пока пустое') + '</div></div></div>' +
+    '<div class="body" id="m-body">' +
+    '<div class="m-tools"><button type="button" class="btn sec" id="m-paste">' + ICON.paste + 'Вставить список</button><button type="button" class="btn sec" id="m-file">' + ICON.file + 'Из файла</button></div>' +
+    (n ? '<input class="m-filter" id="m-f" type="search" placeholder="Найти в меню…" autocomplete="off" value="' + esc(MF) + '">' : '') +
+    '<div id="m-list"></div>' +
+    (n ? '<button type="button" class="btn sec" id="m-add" style="margin-top:12px">' + ICON.plus + 'Добавить позицию</button>' : '') +
+    '</div>' + navBar('menu') + '</div>';
+  $('#m-paste').onclick = () => pasteSheet('');
+  $('#m-file').onclick = () => $('#file-menu').click();
+  if ($('#m-add')) $('#m-add').onclick = () => itemSheet(null);
+  if ($('#m-f')) $('#m-f').oninput = e => { MF = e.target.value; renderMenuList(); };
+  $('#m-list').addEventListener('click', onMenuClick);
+  renderMenuList();
+  bindNav('menu');
+}
+function renderMenuList() {
+  const box = $('#m-list'); if (!box) return;
+  if (!S.menu.items.length) {
+    box.innerHTML = '<div class="card"><h2>Как добавить меню</h2><p>Скопируй список и нажми «Вставить список», или выбери текстовый файл. Каждая строка — «Название — цена». Раздел — отдельная строка с # в начале, например «# Супы».</p><p class="muted">Меню хранится только в этом телефоне.</p></div>';
+    return;
+  }
+  const f = MF.trim();
+  if (f) {
+    const hits = search(f);
+    box.innerHTML = hits.length ? '<div class="sec open">' + hits.map(e => itemRow(e.it, e.drink)).join('') + '</div>' : '<p class="hint">Ничего не нашлось.</p>';
+    return;
+  }
+  box.innerHTML = S.menu.sections.map(s => {
+    const its = S.menu.items.filter(i => i.sec === s.id);
+    const open = OPEN.has(s.id);
+    return '<div class="sec' + (open ? ' open' : '') + (s.drink ? ' drink' : '') + '">' +
+      '<div class="sec-h"><button type="button" class="sec-open" data-open="' + s.id + '"><span class="ar">' + ICON.chev + '</span><span class="nm">' + esc(s.name) + '</span><span class="c">' + its.length + '</span></button>' +
+      '<button type="button" class="kind' + (s.drink ? ' on' : '') + '" data-kind="' + s.id + '" aria-label="Тип раздела">' + (s.drink ? 'Напитки' : 'Кухня') + '</button></div>' +
+      (open ? its.map(i => itemRow(i, itemDrink(i))).join('') : '') + '</div>';
+  }).join('');
+}
+function itemRow(it, drink) {
+  return '<button type="button" class="m-item' + (drink ? ' drink' : '') + '" data-it="' + it.id + '"><span class="nm">' + esc(it.name) + '</span><span class="pr">' + (it.price != null ? money(it.price) : '—') + '</span></button>';
+}
+function onMenuClick(ev) {
+  const o = ev.target.closest('[data-open]');
+  if (o) { const id = o.dataset.open; OPEN.has(id) ? OPEN.delete(id) : OPEN.add(id); renderMenuList(); return; }
+  const k = ev.target.closest('[data-kind]');
+  if (k) {
+    const s = secById(k.dataset.kind); if (!s) return;
+    s.drink = !s.drink; save(); buildIdx(); renderMenuList();
+    toast('«' + s.name + '» — ' + (s.drink ? 'напитки: в заказе на тёмном фоне' : 'кухня'));
+    return;
+  }
+  const it = ev.target.closest('[data-it]');
+  if (it) itemSheet(S.menu.items.find(x => x.id === it.dataset.it));
+}
+function itemSheet(it) {
+  const isNew = !it;
+  const secs = S.menu.sections;
+  const curSec = it ? it.sec : (secs[0] && secs[0].id);
+  openSheet('<div class="sh-t">' + (isNew ? 'Новая позиция' : 'Позиция меню') + '</div>' +
+    '<label class="field"><span>Название</span><input id="it-n" value="' + esc(it ? it.name : '') + '" maxlength="90" autocomplete="off"></label>' +
+    '<label class="field"><span>Цена, ₽</span><input id="it-p" inputmode="decimal" value="' + (it && it.price != null ? it.price : '') + '" autocomplete="off" placeholder="—"></label>' +
+    '<label class="field"><span>Раздел</span><select id="it-s">' + secs.map(s => '<option value="' + s.id + '"' + (s.id === curSec ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') +
+    '<option value="__new">＋ Новый раздел…</option></select></label>' +
+    '<label class="field" id="it-ns-w" hidden><span>Название нового раздела</span><input id="it-ns" maxlength="40" autocomplete="off"></label>' +
+    '<div class="err" id="it-err"></div>' +
+    '<button type="button" class="btn pri" id="it-ok">' + (isNew ? 'Добавить' : 'Сохранить') + '</button>' +
+    (isNew ? '' : '<button type="button" class="btn dan" id="it-del">Удалить из меню</button>'), sh => {
+      const sel = $('#it-s', sh);
+      const syncNew = () => { $('#it-ns-w', sh).hidden = sel.value !== '__new'; };
+      sel.onchange = syncNew; syncNew();
+      if (!secs.length) { sel.value = '__new'; syncNew(); }
+      if (isNew) setTimeout(() => $('#it-n', sh).focus(), 80);
+      $('#it-ok', sh).onclick = () => {
+        const nm = $('#it-n', sh).value.trim();
+        const pv = $('#it-p', sh).value.trim();
+        const pr = pv ? parseFloat(pv.replace(/\s/g, '').replace(',', '.')) : null;
+        if (!nm) { $('#it-err', sh).textContent = 'Впиши название'; return; }
+        if (pv && !(pr >= 0)) { $('#it-err', sh).textContent = 'Цена — только число'; return; }
+        let sid = sel.value;
+        if (sid === '__new') {
+          const sn = $('#it-ns', sh).value.trim();
+          if (!sn) { $('#it-err', sh).textContent = 'Впиши название раздела'; return; }
+          let s = secs.find(x => norm(x.name) === norm(sn));
+          if (!s) { s = { id: uid(), name: sn, drink: isDrinkName(sn) }; S.menu.sections.push(s); }
+          sid = s.id;
+        }
+        if (isNew) S.menu.items.push({ id: uid(), name: nm, price: pr, sec: sid });
+        else { it.name = nm; it.price = pr; it.sec = sid; }
+        OPEN.add(sid);
+        save(); buildIdx();
+        closeSheet().then(() => { renderMenu(); toast(isNew ? 'Добавлено: ' + nm : 'Сохранено'); });
+      };
+      if (!isNew) $('#it-del', sh).onclick = () => {
+        const i = S.menu.items.indexOf(it); if (i < 0) return;
+        S.menu.items.splice(i, 1); save(); buildIdx();
+        closeSheet().then(() => {
+          renderMenu();
+          toast('Удалено из меню: ' + it.name, 'Вернуть', () => { S.menu.items.splice(Math.min(i, S.menu.items.length), 0, it); save(); buildIdx(); renderMenu(); });
+        });
+      };
+    });
+}
+function pasteSheet(text) {
+  const hasMenu = S.menu.items.length > 0;
+  let mode = 'replace';
+  openSheet('<div class="sh-t">Вставить меню</div>' +
+    '<div class="sh-s">Строка — «Название — цена». Раздел — строка с # в начале, например «# Супы».</div>' +
+    '<label class="field"><span>Список</span><textarea id="ps-t" placeholder="# Супы&#10;Суп дня — 300&#10;# Напитки&#10;Морс 0,5 л — 250" spellcheck="false">' + esc(text) + '</textarea></label>' +
+    '<div class="parse" id="ps-info"></div>' +
+    (hasMenu ? '<div class="chips" id="ps-mode"><button type="button" class="chip on" data-m="replace">Заменить всё меню</button><button type="button" class="chip" data-m="add">Добавить к меню</button></div>' : '') +
+    '<button type="button" class="btn pri" id="ps-ok" disabled>Загрузить</button>', sh => {
+      const ta = $('#ps-t', sh), info = $('#ps-info', sh), ok = $('#ps-ok', sh);
+      let parsed = null;
+      const upd = () => {
+        parsed = parseMenu(ta.value);
+        const n = parsed.items.length;
+        if (!ta.value.trim()) { info.textContent = ''; info.className = 'parse'; ok.disabled = true; return; }
+        if (!n) { info.textContent = 'Не вижу ни одной позиции'; info.className = 'parse'; ok.disabled = true; return; }
+        const noPrice = parsed.items.filter(i => i.price == null).length;
+        const drinks = parsed.secs.filter(s => s.drink).length;
+        info.textContent = 'Вижу ' + n + ' ' + plural(n, 'позицию', 'позиции', 'позиций') + ' в ' + parsed.secs.length + ' ' + plural(parsed.secs.length, 'разделе', 'разделах', 'разделах') +
+          (drinks ? ', напитки — ' + drinks + ' ' + plural(drinks, 'раздел', 'раздела', 'разделов') : '') + (noPrice ? ', без цены — ' + noPrice : '');
+        info.className = 'parse ok'; ok.disabled = false;
+      };
+      ta.oninput = upd; upd();
+      if (!text) setTimeout(() => ta.focus(), 80);
+      $$('#ps-mode .chip', sh).forEach(c => c.onclick = () => { mode = c.dataset.m; $$('#ps-mode .chip', sh).forEach(x => x.classList.toggle('on', x === c)); });
+      ok.onclick = () => {
+        if (!parsed || !parsed.items.length) return;
+        const r = applyMenu(parsed, hasMenu ? mode : 'replace');
+        OPEN.clear(); MF = '';
+        closeSheet().then(() => { renderMenu(); toast('Меню загружено: ' + S.menu.items.length + ' ' + plural(S.menu.items.length, 'позиция', 'позиции', 'позиций') + (r.updated && mode === 'add' ? ', обновлено ' + r.updated : '')); });
+      };
+    });
+}
+$('#file-menu').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { pasteSheet(await f.text()); } catch (_) { toast('Не получилось прочитать файл'); }
+});
+
+/* ================= Данные и копия ================= */
+function backupData() { return JSON.stringify({ app: APP, v: VERSION, saved: new Date().toISOString(), state: S }); }
+function backupName() { const d = new Date(); return 'bloknot-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.json'; }
+function canShareFiles() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch (_) { return false; }
+}
+function renderSettings() {
+  app.innerHTML = '<div class="scr">' +
+    '<div class="top back"><button type="button" class="icon-btn" id="s-back" aria-label="Назад">' + ICON.back + '</button><div class="ttl"><h1>Данные</h1></div></div>' +
+    '<div class="body">' +
+    '<div class="card"><h2>Копия всех данных</h2>' +
+    '<p>Меню, столы, заказы и закрытые счета хранятся только в этом телефоне. Раз в несколько дней сохраняй копию — если браузер всё сотрёт, её можно загрузить обратно.</p>' +
+    '<p class="muted">Последняя копия: ' + (S.lastBackup ? dayTime(S.lastBackup) : 'ещё не было') + '</p>' +
+    '<button type="button" class="btn pri" id="s-save">Сохранить копию в файл</button>' +
+    (canShareFiles() ? '<button type="button" class="btn sec" id="s-share">Отправить копию (Telegram, Диск…)</button>' : '') +
+    '<button type="button" class="btn sec" id="s-load">Загрузить копию из файла</button></div>' +
+    '<div class="card"><h2>Что внутри</h2><p class="muted" style="margin:0">' +
+    S.tables.length + ' ' + plural(S.tables.length, 'стол', 'стола', 'столов') + ' · ' +
+    S.menu.items.length + ' ' + plural(S.menu.items.length, 'позиция', 'позиции', 'позиций') + ' в меню · ' +
+    S.history.length + ' ' + plural(S.history.length, 'закрытый счёт', 'закрытых счёта', 'закрытых счетов') + '</p></div>' +
+    '<div class="card"><h2>О приложении</h2><p class="muted" style="margin:0">Блокнот официанта · версия ' + BUILD + ' (шаг 1). Работает и без интернета.<br><span id="s-persist"></span></p></div>' +
+    '</div></div>';
+  $('#s-back').onclick = goBack;
+  $('#s-save').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([backupData()], { type: 'application/json' }));
+    a.download = backupName();
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    S.lastBackup = Date.now(); save(true); renderSettings();
+    toast('Копия сохранена в «Загрузки»');
+  };
+  if ($('#s-share')) $('#s-share').onclick = async () => {
+    try {
+      await navigator.share({ files: [new File([backupData()], backupName(), { type: 'application/json' })], title: 'Копия блокнота' });
+      S.lastBackup = Date.now(); save(true); renderSettings();
+    } catch (e) { if (e && e.name !== 'AbortError') toast('Не получилось отправить'); }
+  };
+  $('#s-load').onclick = () => $('#file-backup').click();
+  if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $('#s-persist'); if (el) el.textContent = p ? 'Браузер обещал не стирать данные сам.' : 'Браузер может стереть данные, если мало памяти, — поэтому копия.'; });
+}
+$('#file-backup').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  let data;
+  try { data = JSON.parse(await f.text()); if (!data || data.app !== APP || !data.state) throw 0; }
+  catch (_) { toast('Это не файл копии блокнота'); return; }
+  const st = data.state;
+  openSheet('<div class="sh-t">Загрузить копию?</div>' +
+    '<div class="sh-s">Копия от ' + (data.saved ? dayTime(Date.parse(data.saved)) : '?') + ': ' + (st.menu && st.menu.items ? st.menu.items.length : 0) + ' позиций меню, ' + (st.tables ? st.tables.length : 0) + ' столов, ' + (st.history ? st.history.length : 0) + ' закрытых счетов.</div>' +
+    '<p style="margin:4px 2px 8px">Всё, что сейчас в телефоне, заменится данными из файла.</p>' +
+    '<button type="button" class="btn pri" id="bk-ok">Загрузить</button><button type="button" class="btn sec" id="bk-no">Отмена</button>', sh => {
+      $('#bk-no', sh).onclick = () => closeSheet();
+      $('#bk-ok', sh).onclick = () => {
+        S = migrate(st); save(true); buildIdx();
+        closeSheet().then(() => { render(); toast('Копия загружена'); });
+      };
+    });
+});
+
+/* ================= Старт ================= */
+buildIdx();
+history.replaceState({ d: 0 }, '', '#tables');
+render();
+if (navigator.storage && navigator.storage.persist) { navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); }).catch(() => {}); }
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
