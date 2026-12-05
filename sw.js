@@ -1,6 +1,6 @@
 /* Блокнот официанта: работа без интернета.
    Сначала сеть (чтобы обновления доходили сразу), при плохой связи через 3 секунды — сохранённая копия. */
-const CACHE = 'bloknot-v9';
+const CACHE = 'bloknot-v10';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

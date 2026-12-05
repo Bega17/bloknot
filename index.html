@@ -32,6 +32,8 @@ input,textarea,select{font:inherit;color:inherit}
 .ttl{flex:1;min-width:0}
 .ttl h1{font-size:24px;line-height:1.15;margin:0;font-weight:760;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttl .sub{color:var(--muted);font-size:14px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl .sub.wrap{white-space:normal}
+.nw{white-space:nowrap}
 .icon-btn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;color:var(--ink);position:relative}
 .icon-btn:active{background:rgba(60,40,20,.08)}
 .icon-btn .dot{position:absolute;top:8px;right:8px;width:11px;height:11px;border-radius:50%;background:var(--alert);border:2px solid var(--bg)}
@@ -207,6 +209,14 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .fchips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;flex:none}
 .fchips::-webkit-scrollbar{display:none}
 .fchips .chip{flex:none}
+.hdr-btn{height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap;box-shadow:0 1px 3px rgba(60,40,20,.08)}
+.hdr-btn:active{background:var(--line)}
+.ps-g{display:flex;align-items:baseline;gap:8px;margin:16px 2px 4px;font-size:13.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.ps-g b{margin-left:auto;font-size:15px;color:var(--ink);letter-spacing:0}
+.ps-r{display:flex;align-items:baseline;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:15.5px;line-height:1.3}
+.ps-r span{flex:1;min-width:0;overflow-wrap:anywhere}
+.ps-r b{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
+.ps-r.drink{background:var(--drink);border-radius:8px;border-bottom-color:transparent;margin-bottom:2px;padding-left:8px;padding-right:8px}
 .day-h{display:flex;align-items:baseline;gap:8px;margin:14px 4px 6px}
 .day-h b{font-size:16px}
 .day-h span{margin-left:auto;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -324,7 +334,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.7', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.8', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1656,7 +1666,7 @@ function refreshQueueTimes() {
     if (el.textContent !== txt) { el.textContent = txt; changed = true; }
     el.classList.toggle('al', m >= S.settings.wait);
   });
-  if (changed) { const q = queueLines(); const sub = $('.ttl .sub'); if (sub && q.length) { const m = qTimeText(q[0].l).m; sub.textContent = q.length + ' ' + plural(q.length, 'блюдо ждёт', 'блюда ждут', 'блюд ждут') + (m >= 1 ? ' · дольше всех ' + m + ' мин' : ''); } }
+  if (changed) { const q = queueLines(); const sub = $('.ttl .sub'); if (sub && q.length) { const m = q.reduce((a, x) => Math.max(a, qTimeText(x.l).m), 0); sub.textContent = q.length + ' ' + plural(q.length, 'блюдо ждёт', 'блюда ждут', 'блюд ждут') + (m >= 1 ? ' · дольше всех ' + m + ' мин' : ''); } }
 }
 
 /* ================= Экран «История» ================= */
@@ -1682,13 +1692,54 @@ function renderHistory() {
     }
     if (list.length > HLIM) body += '<button type="button" class="btn sec" id="h-more">Показать ещё</button>';
   }
-  app.innerHTML = '<div class="scr"><div class="top"><div class="ttl"><h1>История</h1><div class="sub">' +
-    (tday.length ? 'Эта смена: ' + tday.length + ' ' + plural(tday.length, 'счёт', 'счёта', 'счетов') + ' · ' + money(tsum) : 'В этой смене счетов пока нет') + '</div></div></div>' +
+  app.innerHTML = '<div class="scr"><div class="top"><div class="ttl"><h1>История</h1><div class="sub wrap">' +
+    (tday.length ? 'Эта смена: ' + tday.length + ' ' + plural(tday.length, 'счёт', 'счёта', 'счетов') + ' · <span class="nw">' + money(tsum) + '</span>' : 'В этой смене счетов пока нет') + '</div></div>' +
+    (all.length ? '<button type="button" class="hdr-btn" id="h-pos">' + ICON.menu + 'Позиции</button>' : '') + '</div>' +
     '<div class="body" id="h-body">' + body + '</div>' + navBar('history') + '</div>';
   if ($('#h-f')) $('#h-f').onclick = ev => { const b = ev.target.closest('[data-f]'); if (!b) return; HF = b.dataset.f; renderHistory(); };
   if ($('#h-more')) $('#h-more').onclick = () => { HLIM += 150; renderHistory(); };
+  if ($('#h-pos')) $('#h-pos').onclick = () => posSheet(tday.length ? today : all[0].day);
   $('#h-body').addEventListener('click', ev => { const b = ev.target.closest('[data-h]'); if (!b) return; const h = S.history.find(x => x.id === b.dataset.h); if (h) checkSheet(h); });
   bindNav('history');
+}
+/* «Что пробили»: сколько каждой позиции в закрытых счетах одной смены */
+function dayTotals(day) {
+  const checks = S.history.filter(h => h.day === day);
+  const byId = new Map(S.menu.items.map(it => [it.id, it]));
+  const map = new Map();
+  for (const h of checks) for (const l of h.lines) {
+    const it = l.item ? byId.get(l.item) : null;          // переименованная позиция считается вместе со старым названием
+    const key = it ? 'i:' + it.id : 'n:' + normName(l.name);
+    const e = map.get(key) || { name: it ? it.name : l.name, qty: 0, drink: !!l.drink };
+    e.qty += l.qty || 0;
+    map.set(key, e);
+  }
+  const rows = [...map.values()].sort((a, b) => b.qty - a.qty || coll.compare(a.name, b.name));
+  return { checks, drinks: rows.filter(r => r.drink), food: rows.filter(r => !r.drink) };
+}
+function posSheet(day0) {
+  const days = [...new Set(S.history.map(h => h.day))].sort().reverse().slice(0, 14);
+  const cnt = rows => rows.reduce((a, r) => a + r.qty, 0);
+  const block = (title, rows, cls) => rows.length ? '<div class="ps-g">' + title + '<b>' + cnt(rows) + '</b></div>' +
+    rows.map(r => '<div class="ps-r' + cls + '"><span>' + escN(r.name) + '</span><b>' + r.qty + '</b></div>').join('') : '';
+  const short = k => { const d = dayDate(k); return k === dayKey(Date.now()) ? 'Эта смена' : d.getDate() + ' ' + MON3[d.getMonth()]; };
+  const html = day => {
+    const t = dayTotals(day), sum = t.checks.reduce((a, h) => a + (h.total || 0), 0);
+    return '<div class="sh-t">Что пробили</div>' +
+      '<div class="sh-s">' + dayLabel(day) + ' · ' + t.checks.length + ' ' + plural(t.checks.length, 'счёт', 'счёта', 'счетов') + ' · ' + money(sum) + '. Только закрытые счета.</div>' +
+      (days.length > 1 ? '<div class="fchips" id="ps-days">' + days.map(k => '<button type="button" class="chip' + (k === day ? ' on' : '') + '" data-d="' + k + '">' + short(k) + '</button>').join('') + '</div>' : '') +
+      (t.checks.length ? block('Напитки', t.drinks, ' drink') + block('Кухня', t.food, '') :
+        '<p class="muted" style="margin:14px 2px">В этой смене закрытых счетов пока нет.</p>') +
+      '<button type="button" class="btn sec" id="ps-ok">Закрыть</button>';
+  };
+  openSheet('<div id="ps-body">' + html(day0) + '</div>', sh => {
+    const body = $('#ps-body', sh);
+    const bind = () => {
+      if ($('#ps-days', sh)) $('#ps-days', sh).onclick = ev => { const b = ev.target.closest('[data-d]'); if (!b) return; body.innerHTML = html(b.dataset.d); sh.scrollTop = 0; bind(); };
+      $('#ps-ok', sh).onclick = () => closeSheet();
+    };
+    bind();
+  });
 }
 function checkSheet(h) {
   const byG = [];
