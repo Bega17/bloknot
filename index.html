@@ -198,6 +198,8 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .q-row.gone{opacity:.62}
 @media (max-width:380px){.q-done{width:84px}.q-main{gap:8px;padding-left:8px}.q-chk{width:27px;height:27px}}
 .q-row.gone .q-done{background:var(--bg);color:var(--ink);border-left:1px solid var(--line);font-size:14px;font-weight:750}
+.q-grp{margin:12px 4px 6px;font-size:13.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.q-grp:first-child{margin-top:2px}
 .q-sec{display:flex;align-items:center;gap:8px;width:100%;min-height:50px;margin:14px 0 8px;padding:0 14px;border-radius:14px;border:1px dashed var(--drink-line);color:var(--muted);font-weight:700;font-size:14.5px;text-align:left}
 .q-sec .ar{margin-left:auto;transition:transform .15s}
 .q-sec.open .ar{transform:rotate(90deg)}
@@ -306,7 +308,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.3', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.4', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1379,7 +1381,7 @@ function reopenCheck(rec, quiet) {
 function queueLines() {
   const out = [];
   S.tables.forEach((t, ti) => { if (t.order) t.order.lines.forEach((l, li) => { if (l.st === 'sent') out.push({ t, l, ti, li }); }); });
-  out.sort((a, b) => (a.l.sentAt || 0) - (b.l.sentAt || 0) || a.ti - b.ti || a.li - b.li);
+  out.sort((a, b) => (b.l.drink ? 1 : 0) - (a.l.drink ? 1 : 0) || (a.l.sentAt || 0) - (b.l.sentAt || 0) || a.ti - b.ti || a.li - b.li);
   return out;
 }
 function servedRecently() {
@@ -1411,11 +1413,13 @@ function renderQueue() {
   const q = queueLines(), done = servedRecently();
   const pend = new Set(q.map(x => x.l.id));
   [...QSEL].forEach(id => { if (!pend.has(id)) QSEL.delete(id); });
-  const oldest = q.length ? qTimeText(q[0].l).m : 0;
+  const oldest = q.reduce((m, x) => Math.max(m, qTimeText(x.l).m), 0);
+  const nDrink = q.filter(x => x.l.drink).length, split = nDrink && nDrink < q.length;
+  const grp = (x, i) => !split ? '' : i === 0 ? '<div class="q-grp">Напитки · ' + nDrink + '</div>' : i === nDrink ? '<div class="q-grp">Кухня · ' + (q.length - nDrink) + '</div>' : '';
   app.innerHTML = '<div class="scr swipe"><div class="top"><div class="ttl"><h1>Очередь</h1><div class="sub">' +
     (q.length ? q.length + ' ' + plural(q.length, 'блюдо ждёт', 'блюда ждут', 'блюд ждут') + (oldest >= 1 ? ' · дольше всех ' + oldest + ' мин' : '') : 'Всё вбитое уже отдано') + '</div></div></div>' +
     '<div class="body" id="q-body">' +
-    (q.length ? q.map(x => qRow(x, false)).join('') +
+    (q.length ? q.map((x, i) => grp(x, i) + qRow(x, false)).join('') +
       '<p class="hint">Тап по строке — выбрать, можно несколько, и отдать разом кнопкой внизу. Долгое нажатие — открыть стол.</p>' :
       '<div class="card"><h2>Пока пусто</h2><p>Сюда встаёт всё, что отмечено «вбито», со всех столов — сверху то, что вбил раньше. Вынесли блюдо — смотришь, какой это стол, и жмёшь «Отдал».</p></div>') +
     (done.length ? '<button type="button" class="q-sec' + (QDONE_OPEN ? ' open' : '') + '" id="q-dtg">Отдано недавно · ' + done.length + '<span class="ar">' + ICON.chev + '</span></button>' +
