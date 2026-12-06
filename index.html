@@ -334,7 +334,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.8', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.9', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -445,7 +445,9 @@ function migrate(s) {
     if (!Array.isArray(h.lines)) h.lines = [];
     h.lines.forEach(fixLine);
     if (!h.closed) h.closed = Date.now();
-    if (!h.day) h.day = dayKey(h.closed);
+    // счёт относится к смене, в которой стол открыли, даже если закрыли его уже на следующий день
+    const want = dayKey(h.opened || h.closed);
+    if (h.day !== want) { if (h.day) { REKEYED.add(h.day); REKEYED_N++; } REKEYED.add(want); h.day = want; NEEDS_SAVE = true; }
     if (!(h.guests >= 0)) h.guests = 0;
     if (h.total == null) h.total = total(h.lines);
   });
@@ -465,6 +467,8 @@ let NEEDS_SAVE = false;   // старый формат переводится и
    пишет только KEY, без нового номера: если в KEY номер меньше, чем в KEY-safe, значит
    его затёрли устаревшими данными, и свежая копия берётся из KEY-safe. */
 const SAFE_KEY = KEY + '-safe', REV_KEY = KEY + '-rev';
+const REKEYED = new Set();   // смены, в которых поменялись счета (их надо заново отправить на GitHub)
+let REKEYED_N = 0;
 let MY_REV = 0, RECOVERED = false;
 const readRaw = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const revOf = raw => { try { const o = JSON.parse(raw); return (o && +o.rev) || 0; } catch (e) { return -1; } };
@@ -1548,7 +1552,7 @@ function doClose(t) {
   const o = t.order; if (!o) return;
   if (!o.lines.length) { t.order = null; save(); goBack(); toast('Стол ' + t.name + ' свободен'); return; }
   const rec = { id: uid(), table: t.name, tableId: t.id, opened: o.opened, closed: Date.now(), lines: o.lines, guests: o.guests || 0, total: total(o.lines) };
-  rec.day = dayKey(rec.closed);
+  rec.day = dayKey(rec.opened || rec.closed);   // в смену, когда стол открыли
   S.history.unshift(rec);
   t.order = null;
   markDay(rec.day); save();
@@ -1681,11 +1685,13 @@ function renderHistory() {
   const list = HF ? all.filter(h => h.table === HF) : all;
   const days = new Map();
   for (const h of list.slice(0, HLIM)) { if (!days.has(h.day)) days.set(h.day, []); days.get(h.day).push(h); }
+  const dayOrder = [...days.keys()].sort().reverse();
   let body = '';
   if (!all.length) body = '<div class="card"><h2>Здесь будут закрытые счета</h2><p>Нажми «Закрыть счёт» в заказе — счёт попадёт сюда. Видно итог каждой смены, можно посмотреть один стол или вернуть счёт на стол.</p></div>';
   else {
     body += '<div class="fchips" id="h-f"><button type="button" class="chip' + (!HF ? ' on' : '') + '" data-f="">Все</button>' + names.map(n => '<button type="button" class="chip' + (HF === n ? ' on' : '') + '" data-f="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div>';
-    for (const [d, hs] of days) {
+    for (const d of dayOrder) {
+      const hs = days.get(d);
       const dall = list.filter(h => h.day === d);
       body += '<div class="day-h"><b>' + dayLabel(d) + '</b><span>' + dall.length + ' ' + plural(dall.length, 'счёт', 'счёта', 'счетов') + ' · ' + money(dall.reduce((a, h) => a + (h.total || 0), 0)) + '</span></div>';
       body += hs.map(h => '<button type="button" class="hrow" data-h="' + h.id + '"><div class="ht"><b>Стол ' + esc(h.table) + '</b><span>' + hm(h.opened) + '–' + hm(h.closed) + ' · ' + pos(h.lines.length) + (h.guests ? ' · ' + h.guests + ' ' + plural(h.guests, 'гость', 'гостя', 'гостей') : '') + '</span></div><div class="hs">' + money(h.total) + '</div></button>').join('');
@@ -2122,7 +2128,9 @@ $('#file-backup').addEventListener('change', async e => {
 
 /* ================= Старт ================= */
 S = migrate(S);
+if (REKEYED.size) { REKEYED.forEach(d => { SY.dirtyDays[d] = true; }); syncSave(); }
 if (NEEDS_SAVE) save(true);
+if (REKEYED_N) setTimeout(() => toast(REKEYED_N + ' ' + plural(REKEYED_N, 'счёт вернулся', 'счёта вернулись', 'счетов вернулись') + ' в смену, когда стол открыли'), 700);
 if (RECOVERED) setTimeout(() => toast('Вернул свежие данные: старая вкладка Блокнота пыталась их затереть'), 600);
 buildIdx();
 checkStopDay();
