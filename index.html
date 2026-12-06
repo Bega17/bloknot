@@ -298,6 +298,15 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
 .tgrid button.busy{border-color:var(--accent);color:var(--accent)}
 .tgrid button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .err{color:var(--danger);font-size:14px;margin:4px 2px;min-height:18px}
+.gsplit{margin:8px 0 2px;padding:10px 12px 12px;border-radius:14px;background:var(--bg);border:1px solid var(--line)}
+.gs-t{font-weight:700;font-size:15.5px;margin-bottom:8px}
+.gs-b{display:flex;flex-wrap:wrap;gap:8px}
+.gs-b button{min-width:52px;height:48px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:19px;font-weight:800;padding:0 12px}
+.gs-b button.all{font-size:15px;font-weight:700}
+.gs-b button:active{background:var(--line)}
+.chip.pick{outline:2px dashed var(--accent);outline-offset:2px}
+.gs-note{color:var(--muted);font-size:13.5px;margin:6px 2px 0;min-height:18px}
+.gs-note.ok{color:var(--ok);font-weight:700}
 .mv-l{display:flex;align-items:center;gap:10px;min-height:54px;padding:6px 8px 6px 10px;border-radius:14px;border:1px solid var(--line);background:var(--card);margin:6px 0;cursor:pointer;user-select:none;-webkit-user-select:none}
 .mv-l.drink{background:var(--drink);border-color:var(--drink-line)}
 .mv-l.sel{outline:3px solid var(--ok);outline-offset:-3px}
@@ -334,7 +343,7 @@ input[type=search]::-webkit-search-cancel-button,input[type=search]::-webkit-sea
    В коде нет и не должно быть ни меню, ни цен, ни названий заведения. */
 
 const KEY = 'bloknot-v1', SYNC_KEY = 'bloknot-sync', TOKEN_KEY = 'bloknot-gh-token', GAME_TOKEN_KEY = 'puty-gh-token';
-const VERSION = 2, APP = 'bloknot', BUILD = '2.9', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
+const VERSION = 2, APP = 'bloknot', BUILD = '2.10', DEFAULT_REPO = 'Bega17/bloknot-data', DAY_START_H = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1463,6 +1472,12 @@ function pushRecent(cm) {
   cm = cm.trim(); if (!cm) return;
   S.recent = [cm, ...S.recent.filter(x => norm(x) !== norm(cm))].slice(0, 12);
 }
+/* одна и та же позиция в том же состоянии — такие строки можно сложить */
+function sameLine(a, b) {
+  return (a.item || null) === (b.item || null) && a.name === b.name && a.price === b.price && a.st === b.st &&
+    (a.cm || '') === (b.cm || '') && (a.color || null) === (b.color || null) && !!a.drink === !!b.drink &&
+    (a.st === 'new' || a.sentAt === b.sentAt) && (a.st !== 'served' || a.servedAt === b.servedAt);
+}
 function lineSheet(l) {
   const t = CUR, o = t.order;
   const segBtn = (s, label) => '<button type="button" data-s="' + s + '" class="' + (l.st === s ? 'on' : '') + '">' + label + '</button>';
@@ -1473,20 +1488,61 @@ function lineSheet(l) {
     '<div class="seg" id="ls-st">' + seg() + '</div>' +
     '<div class="sh-lab">Цвет</div><div class="colors" id="ls-col"><button type="button" class="cz none' + (!l.color ? ' on' : '') + '" data-c="" aria-label="Без цвета">' + ICON.x + '</button>' +
     COLORS.map(c => '<button type="button" class="cz' + (l.color === c.k ? ' on' : '') + '" data-c="' + c.k + '" style="background:' + c.c + '" aria-label="' + c.n + '"></button>').join('') + '</div>' +
-    (o.guests ? '<div class="sh-lab">Кому</div><div class="chips" id="ls-g">' + ['<button type="button" class="chip' + (!l.g ? ' on' : '') + '" data-g="0">Общее</button>'].concat(Array.from({ length: o.guests }, (_, i) => '<button type="button" class="chip' + (l.g === i + 1 ? ' on' : '') + '" data-g="' + (i + 1) + '">Гость ' + (i + 1) + '</button>')).join('') + '</div>' : '') +
+    (o.guests ? '<div class="sh-lab">Кому</div><div class="chips" id="ls-g">' + ['<button type="button" class="chip' + (!l.g ? ' on' : '') + '" data-g="0">Общее</button>'].concat(Array.from({ length: o.guests }, (_, i) => '<button type="button" class="chip' + (l.g === i + 1 ? ' on' : '') + '" data-g="' + (i + 1) + '">Гость ' + (i + 1) + '</button>')).join('') + '</div>' +
+      '<div class="gsplit" id="ls-gs" hidden></div><div class="gs-note" id="ls-gn"></div>' : '') +
     '<label class="field"><span>Комментарий — вкус, «без лука», что угодно</span><input id="ls-cm" value="' + esc(l.cm) + '" maxlength="80" autocomplete="off" enterkeyhint="done"></label>' +
     (S.recent.length ? '<div class="chips" id="ls-chips">' + S.recent.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '') +
     '<button type="button" class="btn pri" id="ls-ok">Готово</button>' +
     (S.tables.length > 1 ? '<button type="button" class="btn sec" id="ls-mv">' + ICON.move + ' Перенести на другой стол</button>' : '') +
     '<button type="button" class="btn dan" id="ls-del">Удалить из заказа</button>', sh => {
       const qo = $('#ls-q', sh), m = $('#ls-m', sh);
-      const upd = () => { qo.textContent = l.qty; m.disabled = l.qty <= 1; };
+      let upd = () => { qo.textContent = l.qty; m.disabled = l.qty <= 1; };
       upd();
       m.onclick = () => { if (l.qty > 1) { l.qty--; save(); upd(); renderLines(); } };
       $('#ls-p', sh).onclick = () => { l.qty++; save(); upd(); renderLines(); };
       $('#ls-st', sh).onclick = ev => { const b = ev.target.closest('[data-s]'); if (!b) return; setStatus(l, b.dataset.s); save(); $('#ls-st', sh).innerHTML = seg(); renderLines(); };
       $('#ls-col', sh).onclick = ev => { const b = ev.target.closest('[data-c]'); if (!b) return; l.color = b.dataset.c || null; save(); $$('#ls-col .cz', sh).forEach(x => x.classList.toggle('on', x === b)); renderLines(); };
-      if ($('#ls-g', sh)) $('#ls-g', sh).onclick = ev => { const b = ev.target.closest('[data-g]'); if (!b) return; l.g = +b.dataset.g; save(); $$('#ls-g .chip', sh).forEach(x => x.classList.toggle('on', x === b)); renderLines(); };
+      if ($('#ls-g', sh)) {
+        // несколько штук можно раздать разным гостям: 2 вина — одно гостю 1, другое гостю 2
+        const box = $('#ls-gs', sh), note = $('#ls-gn', sh);
+        const marks = () => $$('#ls-g .chip', sh).forEach(x => { x.classList.toggle('on', +x.dataset.g === (l.g || 0)); x.classList.remove('pick'); });
+        const hint = () => { if (!note.classList.contains('ok')) note.textContent = l.qty > 1 ? 'Тапни гостя — выберешь, сколько штук ему.' : ''; };
+        const hide = () => { box.hidden = true; box.innerHTML = ''; marks(); };
+        const gName = g => g ? 'гость ' + g : 'общее';
+        hint();
+        const give = (g, k) => {
+          let gone = false;
+          if (k >= l.qty) {
+            const same = o.lines.find(x => x !== l && (x.g || 0) === g && sameLine(x, l));
+            if (same) { same.qty += l.qty; o.lines.splice(o.lines.indexOf(l), 1); gone = true; }
+            else l.g = g;
+          } else {
+            l.qty -= k;
+            const nl = Object.assign({}, l, { id: uid(), qty: k, g });
+            const same = o.lines.find(x => x !== l && (x.g || 0) === g && sameLine(x, nl));
+            if (same) same.qty += k; else o.lines.splice(o.lines.indexOf(l) + 1, 0, nl);
+          }
+          save(); vib(10);
+          if (gone) { closeSheet().then(() => { renderLines(); toast(k + '× ' + l.name + ' → ' + gName(g)); }); return; }
+          hide(); upd(); renderLines();
+          note.textContent = k + '× → ' + gName(g) + (l.qty ? ' · здесь осталось ' + l.qty : ''); note.classList.add('ok');
+        };
+        $('#ls-g', sh).onclick = ev => {
+          const b = ev.target.closest('[data-g]'); if (!b) return;
+          const g = +b.dataset.g;
+          if (g === (l.g || 0)) { hide(); return; }
+          if (l.qty <= 1) { give(g, 1); return; }
+          const n = l.qty;
+          box.innerHTML = '<div class="gs-t">Сколько ' + (g ? 'гостю ' + g : 'в общее') + ' из ' + n + '?</div><div class="gs-b">' +
+            Array.from({ length: Math.min(n - 1, 5) }, (_, i) => '<button type="button" data-k="' + (i + 1) + '">' + (i + 1) + '</button>').join('') +
+            '<button type="button" class="all" data-k="' + n + '">Все ' + n + '</button></div>';
+          box.dataset.g = g; box.hidden = false;
+          marks(); b.classList.add('pick');
+        };
+        box.onclick = ev => { const b = ev.target.closest('[data-k]'); if (b) give(+box.dataset.g, +b.dataset.k); };
+        const upd0 = upd;
+        upd = () => { upd0(); hint(); };
+      }
       const cm = $('#ls-cm', sh);
       cm.oninput = () => { l.cm = cm.value; save(); };
       cm.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); closeSheet(); } };
